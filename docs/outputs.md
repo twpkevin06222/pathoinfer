@@ -11,7 +11,7 @@ longitude and latitude, so do not load these files into GIS tools as geographic 
 | `<slide>.objects.parquet` | `io.writers.parquet.write_parquet` | Analysis, one row per object |
 | `<slide>.summary.parquet` or `.json` | `io.writers.parquet.write_summary` | Analysis, one row per class (`summary_format`) |
 | `<slide>.<name>.tiff` | `io.writers.tiff.write_tiff` | Heatmaps and label maps over the slide (`outputs.tiff`): segmentation's `labels`, with the same clean-up as the polygons (holes filled, small regions removed); classification's `prob_<class>`, one per class |
-| `<slide>.overlay.png` | `io.writers.overlay.write_overlay` | Segmentation: the whole slide at `overlay_mpp` (default 6) with each class filled at 40% opacity, outlined, and a legend |
+| `<slide>.overlay.png` | `io.writers.overlay.write_overlay` | Segmentation and classification: the whole slide at `overlay_mpp` (default 6) with each class filled at 40% opacity, outlined, and a legend. Classification tiles are merged per class; threshold regions are not drawn |
 
 Every writer takes a `RunInfo` and, except the TIFF writer, an `ObjectTable` (both in
 `io.objects`):

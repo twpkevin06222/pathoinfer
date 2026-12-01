@@ -7,6 +7,12 @@ config or output formats; the entry says so.
 
 ## [Unreleased]
 
+### Added
+
+- Classification runs write `<slide>.overlay.png` too (`outputs.overlay`, on by
+  default): each class's tiles merged into one area, filled in the class colour at 40%
+  and outlined, with a legend. Threshold regions are not drawn.
+
 ### Fixed
 
 - `analysis.class_density` and `score_histogram` counted a classification run's
