@@ -180,7 +180,8 @@ hist = score_histogram("out/*.objects.parquet", bins=20)
 
 `class_density` gives `count`, `tissue_area_mm2` and `per_mm2` per slide and class.
 `min_score` drops objects below it (segmentation regions by their `mean_probability`);
-objects without a score always count.
+objects without a score always count. Both queries count classification tiles, not the
+threshold regions over them.
 `score_histogram` gives `bin`, `lower`, `upper` and `count` per slide and class.
 
 Other questions are plain DuckDB SQL over the same files:

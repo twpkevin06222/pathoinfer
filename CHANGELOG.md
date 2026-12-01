@@ -7,6 +7,13 @@ config or output formats; the entry says so.
 
 ## [Unreleased]
 
+### Fixed
+
+- `analysis.class_density` and `score_histogram` counted a classification run's
+  threshold regions as well as its tiles; they now count tiles only, as the summary
+  does. Objects tables from before 0.2.0 (no `object_type` column) still work, alone or
+  mixed with newer ones.
+
 ## [0.2.0] - 2026-12-01
 
 Classification runs, the instance task, model conversion, serving and VLM runtimes.
