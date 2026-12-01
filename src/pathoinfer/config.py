@@ -190,7 +190,8 @@ class OutputConfig(_Strict):
     objects table and the per-class summary, as Parquet or ``summary_format: json``.
     ``tiff`` writes the segmentation label map, or a ``prob_<class>`` heatmap per class
     for classification; ``overlay`` a PNG of the slide at
-    ``overlay_mpp`` with the segmentation polygons filled in their class colours."""
+    ``overlay_mpp`` with the segmentation polygons, or the classification tiles merged per
+    class, filled in their class colours."""
 
     dir: Path = Path("outputs")
     geojson: bool = True

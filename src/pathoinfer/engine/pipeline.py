@@ -110,7 +110,7 @@ def output_paths(cfg: RunConfig, slide: Path) -> dict[str, Path]:
         paths["summary"] = out.dir / f"{stem}.summary.{out.summary_format}"
     if out.tiff and cfg.task == "segmentation":
         paths["labels"] = out.dir / f"{stem}.labels.tiff"
-    if out.overlay and cfg.task == "segmentation":
+    if out.overlay and cfg.task in ("segmentation", "classification"):
         paths["overlay"] = out.dir / f"{stem}.overlay.png"
     return paths
 

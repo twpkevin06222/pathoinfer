@@ -2,6 +2,10 @@
 colour at ``ALPHA`` opacity, outlined at full opacity, and a legend of the classes.
 Detections drawn as points are circles. Outlines lie on pixel edges, as the coordinates
 mean: level-0 pixel ``(i, j)`` covers ``[i, i+1] x [j, j+1]``.
+
+Classification runs draw their tiles merged into one area per class, so neighbouring
+tiles of a class share one outline instead of gridding the slide; the threshold regions
+are left out (they are in the GeoJSON).
 """
 
 import os
@@ -11,6 +15,7 @@ from typing import Any
 
 import cv2
 import numpy as np
+import shapely
 from loguru import logger
 from numpy.typing import NDArray
 
@@ -63,12 +68,15 @@ def write_overlay(
     size = tuple(max(1, int(d / level0_per_px)) for d in slide.dimensions)
     image = slide.read_region_scaled((0, 0), level0_per_px, size)
     colors: dict[int, Color] = {c.id: c.color for c in run.classes}
-    present = set(objects.class_id.tolist())
+    geometries, class_ids = objects.geometry, objects.class_id
+    if run.task == "classification":
+        geometries, class_ids = class_areas(objects, run)
+    present = set(class_ids.tolist())
     legend = {c.name: colors[c.id] for c in run.classes if c.id in present}
     drawn = render(
         image,
-        objects.geometry,
-        [colors[i] for i in objects.class_id.tolist()],
+        geometries,
+        [colors[i] for i in class_ids.tolist()],
         legend,
         level0_per_px,
     )
@@ -78,6 +86,23 @@ def write_overlay(
     os.replace(partial, path)
     logger.info("wrote {} ({} x {} px at {:g} mpp)", path, *size, mpp)
     return path
+
+
+def class_areas(
+    objects: ObjectTable, run: RunInfo
+) -> tuple[NDArray[np.object_], NDArray[np.int64]]:
+    """A classification run's tiles merged per class: the parts of each class's union
+    (polygons, or points for point output) and their class ids. Regions are dropped."""
+    tiles = objects.object_types(run) == run.object_type
+    parts, ids = [], []
+    for class_id in np.unique(objects.class_id[tiles]):
+        union = shapely.union_all(objects.geometry[tiles & (objects.class_id == class_id)])
+        found = shapely.get_parts(union)
+        parts.append(found)
+        ids.append(np.full(len(found), class_id, np.int64))
+    if not parts:
+        return np.empty(0, object), np.empty(0, np.int64)
+    return np.concatenate(parts), np.concatenate(ids)
 
 
 def _rings(geometry: Any, level0_per_px: float) -> list[NDArray[np.int32]]:

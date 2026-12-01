@@ -171,7 +171,8 @@ over it, and is written as one QuPath detection with its top class, a `score` an
 `prob_<class>` measurement per class (for QuPath's measurement maps).
 `classification.thresholds` adds region polygons where a class's probability reaches
 the threshold, as annotations in the same files; `outputs.tiff` writes a
-`<slide>.prob_<class>.tiff` heatmap per class, one pixel per tile core. See
+`<slide>.prob_<class>.tiff` heatmap per class, one pixel per tile core, and
+`<slide>.overlay.png` shows each class's tiles merged and filled. See
 [examples/classification.yaml](examples/classification.yaml).
 
 ## Bring your own model

@@ -157,7 +157,10 @@ def test_classification_writes_tiles_regions_and_heatmaps(tmp_path: Path, slides
             origin = json.loads(tif.pages[0].description)["origin"]
         assert heat.dtype == np.float32 and np.nanmax(heat) <= 1
         assert origin[0] > 0 and origin == origin[::-1]  # half an overlap in
-    assert not (out / "slide_name-01.overlay.png").exists()
+    # The overlay fills tumour tiles in the class colour (255, 0, 0) at 40%.
+    overlay = cv2.imread(str(out / "slide_name-01.overlay.png"))[..., ::-1].astype(int)
+    tinted = (overlay[..., 0] - overlay[..., 1] > 60) & (overlay[..., 0] - overlay[..., 2] > 60)
+    assert tinted.any()
 
 
 def test_instance_writes_typed_nucleus_polygons(tmp_path: Path, slides: Path) -> None:
