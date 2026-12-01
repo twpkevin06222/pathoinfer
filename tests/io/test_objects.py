@@ -3,7 +3,8 @@ import pytest
 import shapely
 
 from pathoinfer.io.objects import ObjectTable, RunInfo
-from pathoinfer.stitch.base import StitchResult
+from pathoinfer.stitch.base import Feature, StitchResult
+from pathoinfer.stitch.detection import Detections
 from tests.stitch import test_detection as det
 from tests.stitch import test_segmentation as seg
 
@@ -45,3 +46,26 @@ def test_detection_table_has_box_area_and_class_probabilities(det_run: RunInfo) 
         assert table.measurements["prob_tumour"][first] == pytest.approx(0.8)
         assert table.score[first] == pytest.approx(0.9)
     np.testing.assert_allclose(table.centroids(), found.detections.centroids())
+
+
+def test_classification_drops_background_tiles_and_appends_regions() -> None:
+    from tests.stitch import test_heatmap as hm
+
+    card = hm.card()  # background_id 0 ("normal")
+    run = RunInfo.create(card, seg.grid(), "m")
+    tiles = Detections(
+        np.array([[0, 0, 10, 10], [10, 0, 20, 10], [20, 0, 30, 10]], float),
+        np.array([0.9, 0.7, 0.6], np.float32),
+        np.array([0, 1, 1]),
+        np.array([[0.9, 0.1], [0.3, 0.7], [0.4, 0.6]], np.float32),
+    )
+    region = Feature(shapely.box(10, 0, 30, 10), 1, "tumour", {"mean_probability": 0.65})
+    normal = Feature(shapely.box(0, 0, 10, 10), 0, "normal", {"mean_probability": 0.9})
+    table = ObjectTable.from_result(StitchResult([region, normal], detections=tiles), run)
+    assert table.class_id.tolist() == [1, 1, 1]  # the normal tile and region are dropped
+    assert table.object_types(run).tolist() == ["detection", "detection", "annotation"]
+    # prob_tumour is column 1 (the class id), though tumour is the run's only class.
+    np.testing.assert_allclose(table.measurements["prob_tumour"][:2], [0.7, 0.6])
+    assert np.isnan(table.measurements["prob_tumour"][2])
+    np.testing.assert_allclose(table.score, [0.7, 0.6, 0.65])
+    assert len(table.take(np.array([2])).object_types(run)) == 1

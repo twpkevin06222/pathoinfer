@@ -6,7 +6,9 @@ halved until it fits one tile (floats area-averaged, integers by nearest neighbo
 Levels stored as SubIFDs are invisible to OpenSlide, which then sees one level. Tiles
 are 256 px, zlib-compressed. Resolution tags give each level's pixel size, which the
 readers report as mpp; the first level's ImageDescription holds the level-0 transform
-and the run metadata as JSON.
+(``level0_per_px``, ``origin``) and the run metadata as JSON. A raster whose first pixel
+starts away from the slide's corner (heatmaps start half an overlap in) also gets
+XPosition/YPosition tags, in centimetres like the resolution.
 
 Integer rasters (label maps) are written as 8-bit: OpenSlide decodes through 8-bit
 RGBA and reads 16-bit as zeros. Class ids stay as they are, and ``NODATA`` (255) marks
@@ -16,6 +18,7 @@ and Bio-Formats read but OpenSlide and fastslide do not.
 
 import json
 import os
+from fractions import Fraction
 from pathlib import Path
 from typing import Any
 
@@ -35,18 +38,28 @@ NODATA = 255
 
 @log_call
 def write_tiff(path: str | Path, raster: Raster, run: RunInfo) -> Path:
-    """Write a 2D ``raster`` whose origin is the slide's level-0 origin."""
+    """Write a 2D ``raster``; its ``origin`` (level-0 px) goes into the description and,
+    when not (0, 0), the position tags."""
     path = Path(path)
     if raster.array.ndim != 2:
         raise ValueError(f"expected a 2D raster, got shape {raster.array.shape}")
-    # shortcut: no TIFF position tags; add XPosition/YPosition if rasters gain offsets.
-    if raster.origin != (0.0, 0.0):
-        raise ValueError(f"raster origin {raster.origin} is not the slide's (0, 0)")
     levels = _pyramid(_storable(raster.array))
     um_per_px = run.slide_mpp * raster.scale
     description = json.dumps(
-        {"level0_per_px": raster.scale, "um_per_px": um_per_px, "run": run.to_dict()}
+        {
+            "level0_per_px": raster.scale,
+            "um_per_px": um_per_px,
+            "origin": list(raster.origin),
+            "run": run.to_dict(),
+        }
     )
+    position = []
+    if raster.origin != (0.0, 0.0):
+        cm = [Fraction(v * run.slide_mpp / 1e4).limit_denominator(10**9) for v in raster.origin]
+        position = [
+            (tag, 5, 1, (f.numerator, f.denominator), True)
+            for tag, f in zip((286, 287), cm, strict=True)
+        ]
     partial = path.with_name(path.name + ".partial")
     with tifffile.TiffWriter(partial, bigtiff=True) as tif:
         for i, level in enumerate(levels):
@@ -61,6 +74,7 @@ def write_tiff(path: str | Path, raster: Raster, run: RunInfo) -> Path:
                 subfiletype=1 if i else 0,  # reduced-resolution image
                 description=description if i == 0 else None,
                 metadata=None,
+                extratags=position,
             )
     os.replace(partial, path)
     logger.info("wrote {} ({} levels)", path, len(levels))

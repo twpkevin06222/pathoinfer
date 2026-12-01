@@ -7,6 +7,7 @@ run skips it while the settings and outputs are unchanged.
 """
 
 import json
+import re
 import time
 from collections import Counter
 from dataclasses import dataclass, field
@@ -35,11 +36,18 @@ from pathoinfer.io.writers.overlay import write_overlay
 from pathoinfer.io.writers.parquet import write_parquet, write_summary
 from pathoinfer.io.writers.tiff import write_tiff
 from pathoinfer.registry.loader import load_model
-from pathoinfer.registry.model_card import DetectionCard, InstanceCard, ModelCard, SegmentationCard
+from pathoinfer.registry.model_card import (
+    ClassificationCard,
+    DetectionCard,
+    InstanceCard,
+    ModelCard,
+    SegmentationCard,
+)
 from pathoinfer.runtime.base import Runtime, resolve_device
 from pathoinfer.runtime.factory import make_runtime
 from pathoinfer.stitch.base import Stitcher, StitchThread
 from pathoinfer.stitch.detection import DetectionStitcher
+from pathoinfer.stitch.heatmap import HeatmapStitcher
 from pathoinfer.stitch.instance import InstanceStitcher
 from pathoinfer.stitch.segmentation import SegmentationStitcher
 from pathoinfer.tiling.dataset import make_loader
@@ -82,8 +90,6 @@ def load(cfg: RunConfig) -> Model:
     card, model_dir = load_model(cfg.model)
     if card.task != cfg.task:
         raise ValueError(f"config task is {cfg.task}, but {cfg.model} is a {card.task} model")
-    if card.task == "classification":
-        raise NotImplementedError("classification runs land in v0.2")
     logger.debug("model card: {}", card.model_dump_json())
     runtime = make_runtime(card, model_dir, cfg.runtime)
     runtime.warmup()
@@ -93,7 +99,8 @@ def load(cfg: RunConfig) -> Model:
 
 
 def output_paths(cfg: RunConfig, slide: Path) -> dict[str, Path]:
-    """The files a slide's run writes, by kind (GeoJSON split per class adds more)."""
+    """The files a slide's run writes, by kind (GeoJSON split per class and
+    classification heatmaps, one per class, add more)."""
     out, stem = cfg.outputs, slide.stem
     paths = {}
     if out.geojson:
@@ -239,6 +246,11 @@ def run_slide(
             written.append(write_summary(paths["summary"], objects, run))
         if "labels" in paths:
             written.append(write_tiff(paths["labels"], result.rasters["labels"], run))
+        if cfg.outputs.tiff and cfg.task == "classification":
+            for name, raster in result.rasters.items():
+                safe = re.sub(r"[^\w.-]+", "_", name)
+                tiff = cfg.outputs.dir / f"{path.stem}.{safe}.tiff"
+                written.append(write_tiff(tiff, raster, run))
         if "overlay" in paths:
             with open_slide(path, cfg.tiling.backend) as slide:
                 written.append(
@@ -401,6 +413,19 @@ def make_stitcher(
             simplify_px=opts.simplify_px,
             smooth=opts.smooth,
             workers=opts.workers,
+        )
+    if isinstance(card, ClassificationCard):
+        heat = cfg.classification
+        return HeatmapStitcher(
+            card,
+            grid,
+            sigma_tiles=heat.sigma_tiles,
+            thresholds=heat.thresholds,
+            simplify_px=heat.simplify_px,
+            smooth=heat.smooth,
+            min_area_um2=heat.min_area_um2,
+            fill_holes_um2=heat.fill_holes_um2,
+            connectivity=heat.connectivity,
         )
     if not isinstance(card, DetectionCard):
         raise NotImplementedError(f"no stitcher for {card.task} yet")

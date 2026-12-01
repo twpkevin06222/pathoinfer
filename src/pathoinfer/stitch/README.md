@@ -169,8 +169,9 @@ measurements `perimeter_um`, `nucleus_probability`.
      probability reaches the threshold, traced on the core grid by `post.vectorise`
      (`simplify_px` default 1 core, `smooth` 2, `min_area_um2`, `fill_holes_um2`).
 
-Engine runs for classification are not wired yet: the writers take objects from either
-`detections` or `features`, and write one `objectType` per run.
+The engine runs it from the config's `classification:` section. `ObjectTable.from_result`
+writes the tiles as detections and the regions after them as annotations (a per-row
+`object_type`); the summary counts tiles only.
 
 ## Shared vectoriser
 

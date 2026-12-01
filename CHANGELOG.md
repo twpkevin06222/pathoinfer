@@ -7,7 +7,28 @@ config or output formats; the entry says so.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-01
+
+Classification runs, the instance task, model conversion, serving and VLM runtimes.
+Breaks output formats: the objects Parquet table gains an `object_type` column, and new
+config sections change the settings hash, so resumed runs redo finished slides once.
+
 ### Added
+
+- Tile classification runs (`task: classification`, `examples/classification.yaml`).
+  Every tile core is written as a QuPath `detection` with its argmax class, a `score`
+  and a `prob_<class>` measurement per class (for QuPath's measurement maps);
+  `classification.thresholds` adds region polygons where a class's probability reaches
+  the threshold, as `annotation`s in the same files. `classification.sigma_tiles`
+  smooths the core grid. With `outputs.tiff`, each class gets a
+  `<slide>.prob_<class>.tiff` heatmap, one pixel per tile core. The summary counts
+  tiles. Tiles of the card's background class are not written. New fixture `tiny_cls`.
+  The new config section changes the settings hash, so finished slides of any task run
+  again once.
+- The objects table has an `object_type` column (QuPath's `objectType`) for every task,
+  after `task`.
+- TIFF rasters may start away from the slide's corner: the ImageDescription gains
+  `origin` (level-0 px) and the file XPosition/YPosition tags (previously refused).
 
 - A nucleus instance task (`task: instance`): HoVer-Net style models (pathotrain's
   `cellseg` HoVer-Net, HoVer-NeXt, CellViT) give `np`, `hv` and `nt` maps, and pathoinfer
@@ -258,4 +279,6 @@ folder to GeoJSON, Parquet and TIFF.
 - Model conversion (FP16, INT8/FP8, TensorRT plans): v0.2.
 - Serving and remote runtimes (Triton, vLLM): v0.3 and later.
 
+[Unreleased]: https://github.com/twpkevin06222/pathoinfer/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/twpkevin06222/pathoinfer/releases/tag/v0.2.0
 [0.1.0]: https://github.com/twpkevin06222/pathoinfer/releases/tag/v0.1.0

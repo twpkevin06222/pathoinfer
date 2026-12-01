@@ -40,6 +40,7 @@ def objects_frame(objects: ObjectTable, run: RunInfo) -> pl.DataFrame:
         "slide_id": pl.repeat(run.slide_id, len(objects), eager=True),
         "object_id": np.arange(len(objects), dtype=np.int64),
         "task": pl.repeat(run.task, len(objects), eager=True),
+        "object_type": pl.Series(objects.object_types(run), dtype=pl.String),
         "class_id": objects.class_id,
         "class_name": pl.Series(names[objects.class_id], dtype=pl.String),
         "score": pl.Series(objects.score).fill_nan(None),
@@ -84,7 +85,9 @@ def write_parquet(
 def summary_frame(objects: ObjectTable, run: RunInfo) -> pl.DataFrame:
     """One row per class, zero-count classes included: ``count``, ``mean_score`` (null
     without scores), ``total_area_um2``, the slide's ``tissue_area_um2`` and the run
-    metadata."""
+    metadata. Only objects of the run's type count, so a classification summary counts
+    tiles, not the threshold regions drawn over them."""
+    objects = objects.take(np.flatnonzero(objects.object_types(run) == run.object_type))
     per_object = pl.DataFrame(
         {
             "class_id": objects.class_id,

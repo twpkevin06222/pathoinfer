@@ -162,10 +162,34 @@ class InstanceOptions(_Strict):
     workers: int = Field(4, ge=0)
 
 
+class ClassificationOptions(_Strict):
+    """Tile classification heatmaps (``stitch/heatmap.py``): each tile core gets the
+    overlap-weighted mean of the probabilities of the tiles over it. ``sigma_tiles`` > 0
+    smooths that grid with a Gaussian (sigma in tiles). ``thresholds`` maps class names to
+    the probability their region polygons start at (none: tiles only). Region options are
+    as in segmentation, with pixels being tile cores."""
+
+    sigma_tiles: float = Field(0.0, ge=0)
+    thresholds: dict[str, float] = {}
+    simplify_px: float = Field(1.0, ge=0)
+    smooth: int = Field(2, ge=0, le=5)
+    min_area_um2: float = Field(0.0, ge=0)
+    fill_holes_um2: float = Field(0.0, ge=0)
+    connectivity: Literal[4, 8] = 8
+
+    @model_validator(mode="after")
+    def _thresholds_are_probabilities(self) -> "ClassificationOptions":
+        bad = {k: v for k, v in self.thresholds.items() if not 0 < v <= 1}
+        if bad:
+            raise ValueError(f"thresholds must be in (0, 1], got {bad}")
+        return self
+
+
 class OutputConfig(_Strict):
     """What to write per slide into ``dir`` (``docs/outputs.md``). ``parquet`` writes the
     objects table and the per-class summary, as Parquet or ``summary_format: json``.
-    ``tiff`` writes the segmentation label map; ``overlay`` a PNG of the slide at
+    ``tiff`` writes the segmentation label map, or a ``prob_<class>`` heatmap per class
+    for classification; ``overlay`` a PNG of the slide at
     ``overlay_mpp`` with the segmentation polygons filled in their class colours."""
 
     dir: Path = Path("outputs")
@@ -195,6 +219,7 @@ class RunConfig(_Strict):
     segmentation: SegmentationOptions = SegmentationOptions()
     detection: DetectionOptions = DetectionOptions()
     instance: InstanceOptions = InstanceOptions()
+    classification: ClassificationOptions = ClassificationOptions()
     outputs: OutputConfig = OutputConfig()
     class_colors: dict[str, tuple[Byte, Byte, Byte]] = {}
     resume: bool = True

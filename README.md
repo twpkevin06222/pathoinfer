@@ -166,11 +166,13 @@ mean probability) and `nucleus_probability`, both usable to rank review. See
 
 ### Tile classification heatmaps
 
-Not available in 0.1.0: `pathoinfer validate` accepts a classification config
-([examples/classification.yaml](examples/classification.yaml)) and `pathoinfer run`
-reports that classification runs land in v0.2. They will write per-class probability
-heatmaps as pyramidal TIFFs and one tile object per tile with `prob_<class>`
-measurements.
+Each tile core gets the overlap-weighted mean of the class probabilities of the tiles
+over it, and is written as one QuPath detection with its top class, a `score` and a
+`prob_<class>` measurement per class (for QuPath's measurement maps).
+`classification.thresholds` adds region polygons where a class's probability reaches
+the threshold, as annotations in the same files; `outputs.tiff` writes a
+`<slide>.prob_<class>.tiff` heatmap per class, one pixel per tile core. See
+[examples/classification.yaml](examples/classification.yaml).
 
 ## Bring your own model
 

@@ -24,6 +24,10 @@ And ``tiny_nuclei/`` (torch.export, 64 px tiles, task ``instance``): HoVer-Net s
 outputs where every dark region of a tile is one "nucleus": ``np`` is tiny_dark's logits,
 ``hv`` the region times an x and a y ramp (rising across it and dropping at its edge, which
 seeds the watershed), ``nt`` type 1 where dark. Run only ``nuclei()`` to add it alone.
+
+And ``tiny_cls/`` (torch.export, 64 px tiles, task ``classification``): a tile's
+``tumour`` logit is 10 x (its fraction of tiny_dark's dark pixels - 0.5), ``other`` the
+negative, so tiles mostly on tissue are tumour. Run only ``classifier()`` to add it alone.
 """
 
 import json
@@ -118,6 +122,7 @@ def main() -> None:
     dark()
     dark_onnx()
     nuclei()
+    classifier()
 
 
 class TinyDet(torch.nn.Module):
@@ -195,6 +200,31 @@ def nuclei() -> None:
     example = torch.zeros(2, 3, 64, 64)
     program = torch.export.export(TinyNuclei(), (example,), dynamic_shapes=({0: batch},))
     write_folder("tiny_nuclei", card, "model.pt2", lambda p: torch.export.save(program, p))
+
+
+class TinyCls(torch.nn.Module):
+    def forward(self, image: torch.Tensor) -> torch.Tensor:
+        dark = (image.mean(1) < 0.85).float().mean((1, 2))
+        tumour = 10 * (dark - 0.5)
+        return torch.stack([-tumour, tumour], 1)
+
+
+def classifier() -> None:
+    card = json.loads((HERE / "tiny_dark" / "model_card.json").read_text())
+    card = {k: v for k, v in card.items() if k != "output"} | {
+        "name": "tiny-cls",
+        "task": "classification",
+        "background_id": None,
+        "classes": [
+            {"id": 0, "name": "other", "color": [0, 160, 0]},
+            {"id": 1, "name": "tumour", "color": [255, 0, 0]},
+        ],
+        "output": {"tensor": "logits", "activation": "logits", "n_classes": 2},
+    }
+    batch = torch.export.Dim("batch")
+    example = torch.zeros(2, 3, 64, 64)
+    program = torch.export.export(TinyCls(), (example,), dynamic_shapes=({0: batch},))
+    write_folder("tiny_cls", card, "model.pt2", lambda p: torch.export.save(program, p))
 
 
 def dark_onnx() -> None:

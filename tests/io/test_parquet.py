@@ -34,10 +34,11 @@ def test_polars_and_duckdb_read_the_same_table(
     by_polars = pl.read_parquet(path)
     assert_frame_equal(by_polars, objects_frame(objects, run))
     assert_frame_equal(read_duckdb(path), by_polars, check_dtypes=False)
-    assert by_polars.columns[:6] == [
+    assert by_polars.columns[:7] == [
         "slide_id",
         "object_id",
         "task",
+        "object_type",
         "class_id",
         "class_name",
         "score",

@@ -77,3 +77,14 @@ def test_tissue_polygon_matches_the_drawn_ellipse(tmp_path: Path, slides: Path) 
     assert row["centroid_y"] == pytest.approx(1400.5, abs=0.5)
     # Smoothed, then simplified at 0.1 output px: curved, but no redundant vertices.
     assert len(shapely.from_wkb(row["geometry"]).exterior.coords) == 67  # 63 before shared arcs
+
+
+def test_classification_fixture(tmp_path: Path, slides: Path) -> None:
+    # 64 px tiles at 4 mpp: 11 tiles, 2 mostly on the ellipse (tumour); one tumour region.
+    cfg = config(tmp_path, slides, "classification", classification={"thresholds": {"tumour": 0.5}})
+    (result,) = run_batch(cfg)
+    assert (result.tiles, result.objects) == (11, 12)
+    assert summary(cfg) == [("other", 9, 369664.0), ("tumour", 2, 73728.0)]
+    objects = pl.read_parquet(cfg.outputs.dir / "slide_name-01.objects.parquet")
+    regions = objects.filter(pl.col("object_type") == "annotation")
+    assert regions["area_um2"].to_list() == [pytest.approx(22320.0, rel=1e-9)]
