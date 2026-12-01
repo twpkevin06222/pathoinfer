@@ -16,14 +16,15 @@ result, and writes:
 
 - **GeoJSON** for QuPath and other viewers;
 - **Parquet** for analysis with Polars or DuckDB;
-- **pyramidal TIFF** for raster outputs such as label maps.
+- **pyramidal TIFF** for rasters: segmentation label maps and classification heatmaps;
+- **PNG** overlays of the whole slide, for a quick look.
 
 | Task | Model output | Slide-level result |
 |---|---|---|
 | Segmentation | per-pixel class logits | one polygon per region, holes kept, seams merged |
 | Detection | boxes, scores, labels | one object per detection, each reported once across tile overlaps |
 | Instance (nuclei) | HoVer-Net maps: nucleus (`np`), distance (`hv`), type (`nt`) | one polygon per nucleus with its type, each reported once across tile overlaps |
-| Tile classification | per-tile class logits | heatmaps; lands in v0.2 |
+| Tile classification | per-tile class logits | one object per tile with every class's probability, heatmaps, optional threshold regions |
 
 ## How it fits together
 
@@ -78,8 +79,11 @@ Requires Python 3.12 or later.
 | `geopandas` | `pathoinfer.io.interop.to_geodataframe` |
 | `trt` | TensorRT plans (`pathoinfer convert trt`) and their runtime |
 | `convert` | FP16 and INT8/FP8 conversion (`src/pathoinfer/convert/README.md`) |
+| `vlm-convert` | VLM quantisation with llm-compressor (`docs/vlm_quantisation.md`) |
 | `triton`, `vllm-client` | Clients for models on Triton or vLLM servers |
 | `serve` | The slide job API (`src/pathoinfer/serving/README.md`) |
+| `all` | Every extra above |
+| `vllm` | The offline vLLM engine; Python 3.13+, Linux, in its own environment (not in `all`) |
 
 Check the install:
 
@@ -121,7 +125,8 @@ outputs:
 ```
 
 Per slide: `<slide>.geojson.gz` with one polygon per region, `<slide>.objects.parquet`,
-`<slide>.summary.parquet` and, with `outputs.tiff: true`, `<slide>.labels.tiff`.
+`<slide>.summary.parquet`, `<slide>.overlay.png` and, with `outputs.tiff: true`,
+`<slide>.labels.tiff`.
 Outlines are simplified and smoothed by default (`simplify_px`, `smooth`); see
 [examples/segmentation.yaml](examples/segmentation.yaml) for every option.
 
@@ -166,14 +171,44 @@ mean probability) and `nucleus_probability`, both usable to rank review. See
 
 ### Tile classification heatmaps
 
+```yaml
+task: classification
+model: models/tissue-classifier   # e.g. pathotrain's pathocls export
+slides: slides/*.svs
+tiling:
+  overlap: 0.25                   # neighbouring tiles share 25%, smoothing the heatmap
+classification:
+  sigma_tiles: 0                  # extra Gaussian smoothing, in tiles
+  thresholds: {tumour: 0.5}       # region polygons where P(tumour) >= 0.5
+outputs:
+  dir: outputs/classification
+  tiff: true                      # <slide>.prob_<class>.tiff
+```
+
 Each tile core gets the overlap-weighted mean of the class probabilities of the tiles
 over it, and is written as one QuPath detection with its top class, a `score` and a
 `prob_<class>` measurement per class (for QuPath's measurement maps).
 `classification.thresholds` adds region polygons where a class's probability reaches
 the threshold, as annotations in the same files; `outputs.tiff` writes a
 `<slide>.prob_<class>.tiff` heatmap per class, one pixel per tile core, and
-`<slide>.overlay.png` shows each class's tiles merged and filled. See
+`<slide>.overlay.png` shows each class's tiles merged and filled. The summary counts
+tiles. A card's `background_id` class (e.g. normal tissue) is not written as objects.
+pathotrain's `pathocls` exports `recommended_overlap: 0`; set `tiling.overlap` so
+neighbouring tiles are averaged. See
 [examples/classification.yaml](examples/classification.yaml).
+
+## Beyond `run`
+
+| Command | What it does | Docs |
+|---|---|---|
+| `pathoinfer convert fp16 \| ptq \| trt` | Writes a new model folder in FP16, INT8/FP8 (ModelOpt or ONNX Runtime) or as a TensorRT plan | [convert/README.md](src/pathoinfer/convert/README.md) |
+| `pathoinfer convert parity` | Runs a converted model and its reference through the real stitchers on mini-slides; only a pass writes the folder (and can register it in MLflow) | [convert/README.md](src/pathoinfer/convert/README.md) |
+| `pathoinfer convert vlm-merge \| vlm \| vlm-parity` | VLMs: merge LoRA adapters, quantise the language model (FP8, W4A16), and gate the result through vLLM servers | [docs/vlm_quantisation.md](docs/vlm_quantisation.md) |
+| `pathoinfer serve api` | A slide job API: submit a slide and a run config, poll, download the outputs | [serving/README.md](src/pathoinfer/serving/README.md) |
+| `pathoinfer serve triton-repo` | A Triton model repository from model folders; `runtime.triton_url` runs a config's model there | [serving/README.md](src/pathoinfer/serving/README.md) |
+| `pathoinfer serve vllm` | Prints the `vllm serve` command for a VLM folder | [serving/README.md](src/pathoinfer/serving/README.md) |
+
+[deploy/README.md](deploy/README.md) runs the job API and Triton with Docker Compose.
 
 ## Bring your own model
 
@@ -253,8 +288,12 @@ from pathoinfer.analysis import class_density
 class_density("outputs/detection/*.objects.parquet", "outputs/detection/*.summary.parquet")
 ```
 
-**TIFF** label maps are tiled, compressed pyramids with resolution tags, so tools that
-scale by physical pixel size lay them over the slide.
+**TIFF** label maps and heatmaps are tiled, compressed pyramids with resolution tags,
+so tools that scale by physical pixel size lay them over the slide. Heatmaps are float32
+(Bio-Formats and tifffile read them; OpenSlide does not).
+
+**PNG** overlays show the whole slide at 6 mpp (`outputs.overlay_mpp`) with each class
+filled and outlined, for segmentation and classification runs.
 
 ## Coordinates
 
@@ -273,7 +312,7 @@ pathoinfer into a clean environment with CPU PyTorch, then runs ruff, mypy and t
 (GPU tests are skipped) and builds the wheel. To run the same checks locally:
 
 ```bash
-uv pip install -e ".[onnx]" --group dev
+uv pip install -e ".[onnx,serve]" --group dev
 ruff check && ruff format --check
 mypy src
 pytest
