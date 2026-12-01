@@ -126,12 +126,13 @@ reference_device: auto        # the full-precision model
 candidate: {device: cuda, batch_size: 16}
 iou: 0.5                      # detection matching
 tolerances:
-  dice_min: 0.97              # segmentation: Dice per class, polygon level
+  dice_min: 0.97              # segmentation, classification regions: Dice per class
   f1_min: 0.97                # detection: F1 per class
   count_diff_max: 0.03        # detection: |n_candidate - n_reference| / n_reference per class
   auc_min: 0.99               # classification: one-vs-rest AUC per class
 segmentation: {output_mpp: 2.0}   # stitch settings, as in a run config
 detection: {score_threshold: null}
+classification: {thresholds: {tumour: 0.5}}   # regions to score, as in the run config
 ```
 
 Both models run on the same tiles: mini-slides, read once through patchology. Each
@@ -144,6 +145,7 @@ and the stitched results are compared per class, pooled over windows:
 | Detection | F1 of detections matched one to one by box IoU >= `iou` | `f1_min` >= tolerance |
 | Detection | Relative count difference | `count_diff_max` <= tolerance |
 | Classification | AUC of the candidate's core probabilities against the reference's argmax | `auc_min` >= tolerance |
+| Classification | Dice of each thresholded class's region polygons (classes in `classification.thresholds`) | `dice_min` >= tolerance |
 
 On a pass, the candidate folder is copied to `OUT` and its card gains
 `provenance.parity`: the reference (`name@version`), the tile-set hash, the metric

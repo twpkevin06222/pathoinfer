@@ -322,6 +322,19 @@ def test_detection_and_classification_metrics_through_the_stitchers() -> None:
         cls_card, Fake(classifier(False)), Fake(classifier(True)), [(slide, images)], cfg
     )
     assert same["auc_min"]["tumour"] == 1.0 and swapped["auc_min"]["tumour"] == 0.0
+    assert "dice_min" not in same  # no thresholds: no regions to score
+
+    # With a threshold, the tumour regions are scored too: the swapped model's regions
+    # are the other half of the checkerboard.
+    regions = ParityConfig(slides="unused", classification={"thresholds": {"tumour": 0.5}})
+    same, _ = parity.compare(
+        cls_card, Fake(classifier(False)), Fake(classifier(False)), [(slide, images)], regions
+    )
+    swapped, _ = parity.compare(
+        cls_card, Fake(classifier(False)), Fake(classifier(True)), [(slide, images)], regions
+    )
+    assert same["dice_min"] == {"tumour": 1.0} and swapped["dice_min"] == {"tumour": 0.0}
+    assert same["auc_min"]["tumour"] == 1.0
 
 
 def test_cli_converts_and_gates(tmp_path: Path, slide: Path) -> None:

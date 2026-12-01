@@ -11,7 +11,8 @@ for both models, and the stitched results are compared per class, pooled over wi
 - instance: the same two metrics for nuclei, matched one to one by polygon IoU >= ``iou``
   (background is never written, so it is not scored);
 - classification: one-vs-rest AUC of the candidate's core probabilities against the
-  reference's argmax labels.
+  reference's argmax labels, and for each class in ``classification.thresholds`` the Dice
+  of its threshold regions, as for segmentation.
 
 The worst class of each metric is checked against its tolerance. A pass writes the
 candidate as a new model folder whose card records the parity (``provenance.parity``);
@@ -23,7 +24,7 @@ import hashlib
 import json
 import os
 import shutil
-from collections.abc import Iterator
+from collections.abc import Collection, Iterator
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -141,7 +142,7 @@ def compare(
             results.append(stitcher.finalize())
         _accumulate(card, pooled, results[0], results[1], cfg.iou)
         tiles += len(images)
-    return _finish(card, pooled), tiles
+    return _finish(card, pooled, set(cfg.classification.thresholds)), tiles
 
 
 def check(reference: str | Path, candidate: str | Path, cfg: ParityConfig) -> ParityReport:
@@ -366,7 +367,7 @@ def _stitcher(card: ModelCard, grid: SlideGrid, cfg: ParityConfig) -> Stitcher:
         return InstanceStitcher(card, grid, **cfg.instance.model_dump())
     if not isinstance(card, ClassificationCard):
         raise NotImplementedError(f"parity for {card.task} models is not supported yet")
-    return HeatmapStitcher(card, grid)
+    return HeatmapStitcher(card, grid, **cfg.classification.model_dump())
 
 
 def _accumulate(
@@ -386,32 +387,36 @@ def _accumulate(
                 "labels": [],
             },
         )
-        if isinstance(card, SegmentationCard):
+        if isinstance(card, (SegmentationCard, ClassificationCard)):  # regions
             a = shapely.union_all([f.geometry for f in ref.features if f.class_id == c.id])
             b = shapely.union_all([f.geometry for f in cand.features if f.class_id == c.id])
             acc["inter"] += shapely.intersection(a, b).area
             acc["ref"] += a.area
             acc["cand"] += b.area
-        elif isinstance(card, (DetectionCard, InstanceCard)):
+        if isinstance(card, (DetectionCard, InstanceCard)):
             r, k = _class_shapes(ref, c.id), _class_shapes(cand, c.id)
             acc["tp"] += _matches(r, k, iou)
             acc["nr"] += len(r)
             acc["nc"] += len(k)
-        else:
+        elif isinstance(card, ClassificationCard):
             ref_probs = ref.detections.class_probs
             cand_probs = cand.detections.class_probs
             acc["labels"].append(ref_probs.argmax(1) == c.id)
             acc["scores"].append(cand_probs[:, c.id])
 
 
-def _finish(card: ModelCard, pooled: dict[str, Any]) -> dict[str, dict[str, float]]:
+def _finish(
+    card: ModelCard, pooled: dict[str, Any], regions: Collection[str]
+) -> dict[str, dict[str, float]]:
+    """Per-class metrics; ``regions`` names the classification classes whose threshold
+    regions are scored."""
     out: dict[str, dict[str, float]] = {}
     background = getattr(card, "background_id", None)
     for c in card.classes:
         acc = pooled[c.name]
         if c.id == background and not isinstance(card, ClassificationCard):
             continue
-        if isinstance(card, SegmentationCard):
+        if isinstance(card, SegmentationCard) or c.name in regions:
             total = acc["ref"] + acc["cand"]
             out.setdefault("dice_min", {})[c.name] = 1.0 if total == 0 else 2 * acc["inter"] / total
         elif isinstance(card, (DetectionCard, InstanceCard)):
@@ -422,7 +427,7 @@ def _finish(card: ModelCard, pooled: dict[str, Any]) -> dict[str, dict[str, floa
             out.setdefault("count_diff_max", {})[c.name] = abs(acc["nc"] - acc["nr"]) / max(
                 acc["nr"], 1
             )
-        else:
+        if isinstance(card, ClassificationCard):
             labels = np.concatenate(acc["labels"])
             scores = np.concatenate(acc["scores"])
             out.setdefault("auc_min", {})[c.name] = auc(labels, scores)
