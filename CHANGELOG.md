@@ -9,6 +9,21 @@ config or output formats; the entry says so.
 
 ### Added
 
+- Tile classification runs (`task: classification`, `examples/classification.yaml`).
+  Every tile core is written as a QuPath `detection` with its argmax class, a `score`
+  and a `prob_<class>` measurement per class (for QuPath's measurement maps);
+  `classification.thresholds` adds region polygons where a class's probability reaches
+  the threshold, as `annotation`s in the same files. `classification.sigma_tiles`
+  smooths the core grid. With `outputs.tiff`, each class gets a
+  `<slide>.prob_<class>.tiff` heatmap, one pixel per tile core. The summary counts
+  tiles. Tiles of the card's background class are not written. New fixture `tiny_cls`.
+  The new config section changes the settings hash, so finished slides of any task run
+  again once.
+- The objects table has an `object_type` column (QuPath's `objectType`) for every task,
+  after `task`.
+- TIFF rasters may start away from the slide's corner: the ImageDescription gains
+  `origin` (level-0 px) and the file XPosition/YPosition tags (previously refused).
+
 - A nucleus instance task (`task: instance`): HoVer-Net style models (pathotrain's
   `cellseg` HoVer-Net, HoVer-NeXt, CellViT) give `np`, `hv` and `nt` maps, and pathoinfer
   runs HoVer-Net's watershed per tile (`post/instances.py`, ported from pathotrain), keeps

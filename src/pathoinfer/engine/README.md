@@ -36,7 +36,7 @@ print(result.status, result.tiles, result.objects, result.wall_s)
 
 | | |
 |---|---|
-| `load(cfg)` | Loads the model (`registry.loader.load_model`), checks its task matches the config's, builds and warms up the runtime. Returns a `Model` with the settings hash. Raises on a task mismatch; classification raises `NotImplementedError` until v0.2. |
+| `load(cfg)` | Loads the model (`registry.loader.load_model`), checks its task matches the config's, builds and warms up the runtime. Returns a `Model` with the settings hash. Raises on a task mismatch. |
 | `run_slide(cfg, path, model=None)` | Runs one slide and writes its outputs. Raises on any failure; nothing is marked finished. |
 | `run_batch(cfg)` | Runs every slide, loading the model once. A failing slide is logged and recorded; the batch carries on. Returns one `RunResult` per slide. Raises only on problems with the whole run: no slides, two slides with the same file stem, or a model that does not load. |
 | `RunResult` | `slide`, `status` (`done`, `skipped` or `failed`), `slide_id`, `tiles`, `objects`, `wall_s`, `outputs`, `timings` (seconds per stage), `peak_memory` (MB), `error`. |

@@ -10,7 +10,7 @@ longitude and latitude, so do not load these files into GIS tools as geographic 
 | `<slide>.geojson[.gz]` | `io.writers.geojson.write_geojson` | Viewing in QuPath and other viewers |
 | `<slide>.objects.parquet` | `io.writers.parquet.write_parquet` | Analysis, one row per object |
 | `<slide>.summary.parquet` or `.json` | `io.writers.parquet.write_summary` | Analysis, one row per class (`summary_format`) |
-| `<slide>.<name>.tiff` | `io.writers.tiff.write_tiff` | Heatmaps and label maps over the slide. The segmentation label map has the same clean-up as the polygons (holes filled, small regions removed) |
+| `<slide>.<name>.tiff` | `io.writers.tiff.write_tiff` | Heatmaps and label maps over the slide (`outputs.tiff`): segmentation's `labels`, with the same clean-up as the polygons (holes filled, small regions removed); classification's `prob_<class>`, one per class |
 | `<slide>.overlay.png` | `io.writers.overlay.write_overlay` | Segmentation: the whole slide at `overlay_mpp` (default 6) with each class filled at 40% opacity, outlined, and a legend |
 
 Every writer takes a `RunInfo` and, except the TIFF writer, an `ObjectTable` (both in
@@ -66,7 +66,10 @@ A FeatureCollection in QuPath's format. QuPath imports it with File > Import obj
 ```
 
 - `objectType` is `annotation` for segmentation regions and `detection` for detections
-  and nuclei (instance task), as QuPath's cells.
+  and nuclei (instance task), as QuPath's cells. Classification writes each tile core
+  as a `detection` (its argmax class, with `prob_<class>` measurements for QuPath's
+  measurement maps) and, with `classification.thresholds`, each region as an
+  `annotation`. Tiles of the card's `background_id` class are not written.
 - Geometry is a Polygon or MultiPolygon (segmentation, detection boxes) or a Point
   (detections with `geometry: point`). Coordinates are rounded to 0.1 px.
 - `measurements` holds `score`, `area_um2` and the task's measurements (below). A measurement
@@ -89,12 +92,13 @@ statistics, row groups of 100,000 rows.
 | `slide_id` | string | As in the run metadata |
 | `object_id` | int64 | Row number, also in the GeoJSON |
 | `task` | string | |
+| `object_type` | string | QuPath's `objectType`, as in the GeoJSON |
 | `class_id`, `class_name` | int64, string | From the ModelCard classes |
 | `score` | float32, null | Detection score; for nuclei the mean probability of their type; for segmentation regions their `mean_probability`; null without one |
 | `centroid_x`, `centroid_y` | float64 | Geometry centroid, level-0 px |
 | `bbox_x0`, `bbox_y0`, `bbox_x1`, `bbox_y1` | float64 | Geometry bounds, level-0 px |
 | `area_um2` | float64 | Region area; a detection's box area, also for point output |
-| measurements | float64 | Segmentation: `perimeter_um`, `mean_probability` (over the region's predicted pixels, not filled holes). Detection with a `class_probs` output: `prob_<class>` per class. Instance: `perimeter_um`, `nucleus_probability` (mean nucleus probability over its pixels) |
+| measurements | float64 | Segmentation: `perimeter_um`, `mean_probability` (over the region's predicted pixels, not filled holes). Detection with a `class_probs` output, and classification tiles: `prob_<class>` per class (NaN on classification regions). Classification regions: `mean_probability`, `perimeter_um`. Instance: `perimeter_um`, `nucleus_probability` (mean nucleus probability over its pixels) |
 | `geometry` | binary | WKB, level-0 px. Decode with `shapely.from_wkb` |
 | `model_name`, `model_version` | string | |
 
@@ -151,13 +155,17 @@ top-level image, the full raster first, each next one halved until it fits
 one 256 px tile. Floats are area-averaged, integers (label maps) take the nearest pixel.
 Tiles are 256 px and zlib-compressed.
 
-Raster pixel `(col, row)` covers level-0 `scale * (col, row)` to `scale * (col + 1, row + 1)`.
+Raster pixel `(col, row)` covers level-0 `origin + scale * (col, row)` to
+`origin + scale * (col + 1, row + 1)`. Label maps start at the slide's corner; heatmaps
+start half an overlap in, with one pixel per tile core (edge cores reach the slide edge,
+half an overlap past their pixel). A non-zero origin is also written as the XPosition and
+YPosition tags, in centimetres.
 The resolution tags give each level's pixel size in pixels per centimetre
 (`1e4 / (slide_mpp * scale)` at full resolution), so a viewer that scales by physical size
 lays the heatmap over the slide (the readers report it as mpp). Label maps are 8-bit, class
 ids with 255 where no tile reached; OpenSlide reads 16-bit images as zeros. Float heatmaps
 stay float32, which OpenSlide and fastslide cannot read. The ImageDescription is JSON:
-`{"level0_per_px", "um_per_px", "run"}`. Rasters must start at the slide origin.
+`{"level0_per_px", "um_per_px", "origin", "run"}`. Heatmap pixels without a tile are NaN.
 
 ## Analysis
 

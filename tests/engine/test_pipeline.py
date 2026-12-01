@@ -36,7 +36,12 @@ def model(tmp_path: Path, fixture: str) -> Path:
 
 def config(tmp_path: Path, slides: Path, task: str, /, **sections: Any) -> RunConfig:
     """``task`` picks the fixture model; ``sections`` override the config's keys."""
-    fixture = {"segmentation": "tiny_seg", "detection": "tiny_det", "instance": "tiny_nuclei"}[task]
+    fixture = {
+        "segmentation": "tiny_seg",
+        "detection": "tiny_det",
+        "instance": "tiny_nuclei",
+        "classification": "tiny_cls",
+    }[task]
     data: dict[str, Any] = {
         "task": task,
         "model": str(model(tmp_path, fixture)),
@@ -118,6 +123,41 @@ def test_detection_reports_one_object_per_tile(tmp_path: Path, slides: Path) -> 
     per_class = sorted((tmp_path / "out").glob("slide_name-01.*.geojson.gz"))
     assert sum(len(features(p)) for p in per_class) == result.tiles
     assert all(f["geometry"]["type"] == "Point" for p in per_class for f in features(p))
+
+
+def test_classification_writes_tiles_regions_and_heatmaps(tmp_path: Path, slides: Path) -> None:
+    # tiny_cls calls a tile tumour when most of it is darker than glass (make_fixtures.py).
+    cfg = config(tmp_path, slides, "classification", classification={"thresholds": {"tumour": 0.5}})
+    (result,) = run_batch(cfg)
+    assert result.status == "done"
+    out = tmp_path / "out"
+    found = features(out / "slide_name-01.geojson.gz")
+    tiles = [f for f in found if f["properties"]["objectType"] == "detection"]
+    regions = [f for f in found if f["properties"]["objectType"] == "annotation"]
+    assert len(tiles) == result.tiles and regions
+    for f in tiles:
+        m = f["properties"]["measurements"]
+        assert m["prob_other"] + m["prob_tumour"] == pytest.approx(1, abs=1e-3)
+        name = f["properties"]["classification"]["name"]
+        assert m["score"] == pytest.approx(max(m["prob_other"], m["prob_tumour"]), abs=1e-3)
+        assert (name == "tumour") == (m["prob_tumour"] > 0.5)
+    assert {f["properties"]["classification"]["name"] for f in regions} == {"tumour"}
+    assert all(f["properties"]["measurements"]["score"] >= 0.5 for f in regions)
+    objects = pl.read_parquet(out / "slide_name-01.objects.parquet")
+    assert objects["object_type"].value_counts().sort("object_type").rows() == [
+        ("annotation", len(regions)),
+        ("detection", len(tiles)),
+    ]
+    # The summary counts tiles; regions only add to the objects table.
+    summary = pl.read_parquet(out / "slide_name-01.summary.parquet")
+    assert summary["count"].sum() == result.tiles
+    for name in ("other", "tumour"):
+        with tifffile.TiffFile(out / f"slide_name-01.prob_{name}.tiff") as tif:
+            heat = tif.pages[0].asarray()
+            origin = json.loads(tif.pages[0].description)["origin"]
+        assert heat.dtype == np.float32 and np.nanmax(heat) <= 1
+        assert origin[0] > 0 and origin == origin[::-1]  # half an overlap in
+    assert not (out / "slide_name-01.overlay.png").exists()
 
 
 def test_instance_writes_typed_nucleus_polygons(tmp_path: Path, slides: Path) -> None:

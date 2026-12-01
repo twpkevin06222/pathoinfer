@@ -90,16 +90,17 @@ def _features(objects: ObjectTable, ids: NDArray[np.intp], run: RunInfo) -> Iter
     }
     names = list(columns)
     rows = zip(*(columns[k].tolist() for k in names), strict=True)
-    head = f'{{"objectType":"{run.object_type}","isLocked":false,"classification":'
-    for geometry, class_id, object_id, values in zip(
-        geometries, objects.class_id.tolist(), ids.tolist(), rows, strict=True
+    types = objects.object_types(run).tolist()
+    for geometry, object_type, class_id, object_id, values in zip(
+        geometries, types, objects.class_id.tolist(), ids.tolist(), rows, strict=True
     ):
         # JSON has no NaN; QuPath reads a missing measurement as NaN.
         measurements = json.dumps(
             {k: v for k, v in zip(names, values, strict=True) if not math.isnan(v)}
         )
         yield (
-            f'{{"type":"Feature","geometry":{geometry},"properties":{head}'
+            f'{{"type":"Feature","geometry":{geometry},"properties":'
+            f'{{"objectType":"{object_type}","isLocked":false,"classification":'
             f'{classification[class_id]},"measurements":{measurements},'
             f'"object_id":{object_id}}}}}'
         )

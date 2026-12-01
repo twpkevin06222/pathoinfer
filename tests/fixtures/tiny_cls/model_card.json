@@ -1,0 +1,60 @@
+{
+  "schema_version": 1,
+  "name": "tiny-cls",
+  "version": "1",
+  "task": "classification",
+  "framework": "torch",
+  "file": "model.pt2",
+  "precision": "fp32",
+  "input": {
+    "name": "image",
+    "tile_size": 64,
+    "mpp": 0.5,
+    "channel_order": "RGB",
+    "layout": "NCHW",
+    "dtype": "float32",
+    "normalisation": {
+      "mean": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "std": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "icc": true
+  },
+  "classes": [
+    {
+      "id": 0,
+      "name": "other",
+      "color": [
+        0,
+        160,
+        0
+      ]
+    },
+    {
+      "id": 1,
+      "name": "tumour",
+      "color": [
+        255,
+        0,
+        0
+      ]
+    }
+  ],
+  "background_id": null,
+  "recommended_overlap": 0.25,
+  "provenance": {
+    "training_run_id": "fixture"
+  },
+  "output": {
+    "tensor": "logits",
+    "activation": "logits",
+    "n_classes": 2
+  }
+}

@@ -1,6 +1,12 @@
-# Tile classification. Validates today; `pathoinfer run` supports it from v0.2.
+# Tile classification: one probability vector per tile core, written as QuPath
+# detections with prob_<class> measurements, plus optional threshold regions.
 task: classification
 model: models/classification
 slides: slides/*.svs
+classification:
+  sigma_tiles: 0           # Gaussian over the core grid, in tiles; 0 = none
+  thresholds:              # class name -> probability its region polygons start at
+    tumour: 0.5
 outputs:
   dir: outputs/classification
+  tiff: true               # <slide>.prob_<class>.tiff heatmaps

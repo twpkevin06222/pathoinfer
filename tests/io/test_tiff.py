@@ -65,6 +65,13 @@ def test_labels_that_do_not_fit_8_bits_are_refused(tmp_path: Path, seg_run: RunI
         write_tiff(tmp_path / "x.tiff", Raster(np.full((4, 4), 300, np.int16), 1.0), seg_run)
 
 
-def test_offset_rasters_are_refused(tmp_path: Path, seg_run: RunInfo) -> None:
-    with pytest.raises(ValueError, match="origin"):
-        write_tiff(tmp_path / "x.tiff", Raster(np.zeros((4, 4)), 1.0, (8.0, 0.0)), seg_run)
+def test_offset_rasters_record_their_origin(tmp_path: Path, seg_run: RunInfo) -> None:
+    raster = Raster(np.zeros((4, 4), np.float32), 16.0, (8.0, 4.0))
+    path = write_tiff(tmp_path / "x.tiff", raster, seg_run)
+    with tifffile.TiffFile(path) as tif:
+        page = tif.pages[0]
+        assert json.loads(page.description)["origin"] == [8.0, 4.0]
+        x, y = (page.tags[k].value for k in ("XPosition", "YPosition"))
+    # centimetres: level-0 px * slide mpp / 1e4
+    assert x[0] / x[1] == pytest.approx(8.0 * seg_run.slide_mpp / 1e4)
+    assert y[0] / y[1] == pytest.approx(4.0 * seg_run.slide_mpp / 1e4)

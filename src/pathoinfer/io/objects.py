@@ -16,15 +16,16 @@ import shapely
 from numpy.typing import NDArray
 
 from pathoinfer.registry.model_card import RGB, ClassInfo, ModelCard, Task
-from pathoinfer.stitch.base import StitchResult
+from pathoinfer.stitch.base import Feature, StitchResult
 from pathoinfer.tiling.grid import SlideGrid
 
 ObjectType = Literal["annotation", "detection"]
-# QuPath object type per task: regions are annotations, cells are detections.
+# QuPath object type per task: regions are annotations, cells and tiles are detections.
+# Classification runs also write threshold regions, as annotations (``ObjectTable``).
 OBJECT_TYPES: dict[Task, ObjectType] = {
     "segmentation": "annotation",
     "detection": "detection",
-    "classification": "annotation",
+    "classification": "detection",
     "instance": "detection",  # nuclei, as QuPath's cells
 }
 
@@ -124,13 +125,16 @@ class ObjectTable:
     """One row per object. ``score``: the detection score; for regions (segmentation)
     their ``mean_probability``, for instances the mean probability of the nucleus's
     type; NaN for objects without one;
-    ``measurements`` are extra float columns in output order."""
+    ``measurements`` are extra float columns in output order (NaN where a row has none).
+    ``object_type``: each row's QuPath type when rows differ (classification tiles and
+    regions), else None and every row has the run's."""
 
     geometry: NDArray[np.object_]
     class_id: NDArray[np.int64]
     score: NDArray[np.float32]
     area_um2: NDArray[np.float64]
     measurements: dict[str, NDArray[np.float64]]
+    object_type: NDArray[np.str_] | None = None
 
     def __len__(self) -> int:
         return len(self.class_id)
@@ -142,7 +146,14 @@ class ObjectTable:
             self.score[rows],
             self.area_um2[rows],
             {k: v[rows] for k, v in self.measurements.items()},
+            None if self.object_type is None else self.object_type[rows],
         )
+
+    def object_types(self, run: RunInfo) -> NDArray[np.str_]:
+        """Every row's QuPath object type."""
+        if self.object_type is not None:
+            return self.object_type
+        return np.full(len(self), run.object_type)
 
     @classmethod
     def from_result(
@@ -152,28 +163,56 @@ class ObjectTable:
         geometry: Literal["point", "box"] = "box",
     ) -> "ObjectTable":
         """``geometry`` picks box polygons or centre points for detections. A detection's
-        ``area_um2`` is its box area either way. Instances are polygons already."""
+        ``area_um2`` is its box area either way. Instances are polygons already.
+        Detections of a class the run excludes (a classification card's background) are
+        dropped. A result with both detections and features (classification tiles and
+        regions) gives the detections first, then the features as annotations."""
         if result.instances is not None:
             i = result.instances
             return cls(i.geometry, i.class_id, i.score, i.area_um2, dict(i.measurements))
-        if result.detections is not None:
-            d = result.detections
-            size = d.boxes[:, 2:] - d.boxes[:, :2]
-            measurements = {}
-            if d.class_probs is not None:
-                classes = sorted(run.classes, key=lambda c: c.id)
-                measurements = {
-                    f"prob_{c.name}": d.class_probs[:, i].astype(np.float64)
-                    for i, c in enumerate(classes)
-                }
-            return cls(
-                d.geometries(geometry),
-                d.labels.astype(np.int64),
-                d.scores.astype(np.float32),
-                size.prod(axis=1) * run.slide_mpp**2,
-                measurements,
-            )
-        features = result.features
+        if result.detections is None:
+            return cls._from_features(result.features)
+        d = result.detections
+        keep = np.isin(d.labels, [c.id for c in run.classes])
+        size = d.boxes[keep, 2:] - d.boxes[keep, :2]
+        measurements = {}
+        if d.class_probs is not None:
+            measurements = {
+                f"prob_{c.name}": d.class_probs[keep, c.id].astype(np.float64)
+                for c in sorted(run.classes, key=lambda c: c.id)
+            }
+        tiles = cls(
+            d.geometries(geometry)[keep],
+            d.labels[keep].astype(np.int64),
+            d.scores[keep].astype(np.float32),
+            size.prod(axis=1) * run.slide_mpp**2,
+            measurements,
+        )
+        ids = {c.id for c in run.classes}
+        regions = [f for f in result.features if f.class_id in ids]
+        return tiles.concat(cls._from_features(regions), run) if regions else tiles
+
+    def concat(self, other: "ObjectTable", run: RunInfo) -> "ObjectTable":
+        """Rows of ``self`` then ``other``, each keeping its object type; a measurement
+        only one side has is NaN on the other."""
+        keys = list(dict.fromkeys([*self.measurements, *other.measurements]))
+
+        def column(t: ObjectTable, k: str) -> NDArray[np.float64]:
+            return t.measurements.get(k, np.full(len(t), np.nan))
+
+        return ObjectTable(
+            np.concatenate([self.geometry, other.geometry]),
+            np.concatenate([self.class_id, other.class_id]),
+            np.concatenate([self.score, other.score]),
+            np.concatenate([self.area_um2, other.area_um2]),
+            {k: np.concatenate([column(self, k), column(other, k)]) for k in keys},
+            np.concatenate([self.object_types(run), np.full(len(other), "annotation")]).astype(
+                np.str_
+            ),
+        )
+
+    @classmethod
+    def _from_features(cls, features: list[Feature]) -> "ObjectTable":
         keys = [k for k in (features[0].measurements if features else {}) if k != "area_um2"]
         return cls(
             np.array([f.geometry for f in features] or [], dtype=object),

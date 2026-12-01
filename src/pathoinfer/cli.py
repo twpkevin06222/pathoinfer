@@ -258,7 +258,10 @@ def _config_problems(cfg: RunConfig) -> list[str]:
     if card.task != cfg.task:
         problems.append(f"config task is {cfg.task}, but {cfg.model} is a {card.task} model")
     if card.task == "classification":
-        problems.append("classification runs land in v0.2")
+        names = {c.name for c in card.classes}
+        stray = sorted(set(cfg.classification.thresholds) - names)
+        if stray:
+            problems.append(f"classification.thresholds names unknown classes {stray}")
     renamed = set(cfg.segmentation.class_map) if card.task == "segmentation" else set()
     unknown = set(cfg.class_colors) - {c.name for c in card.classes} - renamed
     if unknown:
