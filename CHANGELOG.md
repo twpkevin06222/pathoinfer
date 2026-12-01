@@ -12,6 +12,15 @@ config or output formats; the entry says so.
 - Classification runs write `<slide>.overlay.png` too (`outputs.overlay`, on by
   default): each class's tiles merged into one area, filled in the class colour at 40%
   and outlined, with a legend. Threshold regions are not drawn.
+- `convert parity` scores classification threshold regions: parity configs take the
+  run config's `classification:` section, the heatmap is stitched with it (smoothing
+  included), and each class in `classification.thresholds` gets the Dice of its region
+  polygons, checked against `dice_min`. AUC on the tile probabilities is unchanged.
+
+### Changed
+
+- `docs/model_contract.md` no longer lists a pathotrain classification export as
+  missing: `pathocls.export` writes a classification card, checked to run end to end.
 
 ### Fixed
 

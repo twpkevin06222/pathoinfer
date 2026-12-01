@@ -193,17 +193,22 @@ Fields the adapter fills from pathotrain's fixed conventions:
 
 ## What pathotrain's export writes
 
-pathotrain's segmentation and detection exports write a model folder with a valid card
+pathotrain's segmentation, detection and tile classification (`pathocls.export`)
+exports write a model folder with a valid card
 (`model_card.json` beside the ONNX file and embedded under the `model_card` metadata
 key; the old `pathotrain` key stays as `provenance.source_metadata.pathotrain`):
 
 - `input.mpp` and `input.icc` come from the training config; models trained on tile
   folders take them as `--mpp` and `--icc`/`--no-icc`, or the export refuses.
 - Classes have real names (`task.class_names` or the class map) and colours (tab20 or the
-  top-level `class_colors`); segmentation sets `background_id: 0`.
-- `recommended_overlap` is an export argument (`--overlap`, default 0.25), not derived
+  top-level `class_colors`); segmentation sets `background_id: 0`, classification
+  `background_id: null`.
+- `recommended_overlap` is an export argument (`--overlap`, default 0.25; `pathocls`
+  writes 0, so tiles do not overlap unless the run config sets `tiling.overlap`), not derived
   from the receptive field. `provenance.training_run_id` is the MLflow run id stored in
   the checkpoint.
 
-Still open: pathotrain has no tile classification export; it needs one that writes a
-classification card.
+Checked by hand on 2026-12-01: a `pathocls` export from pathotrain's own test
+(`tests/test_pathocls.py`) passes `pathoinfer validate` and runs end to end on the
+synthetic slide (tiles, threshold regions, heatmaps, overlay). pathoinfer's tests cannot
+import pathotrain, so `tiny_cls` stands in for it there.

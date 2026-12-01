@@ -314,7 +314,8 @@ class QuantConfig(_Strict):
 class ParityTolerances(_Strict):
     """Bounds a converted model must meet against its reference, per task: segmentation
     Dice per class (polygon level), detection F1 per class and relative count difference,
-    classification one-vs-rest AUC per class (the reference's argmax as labels)."""
+    classification one-vs-rest AUC per class (the reference's argmax as labels) and, for
+    classes with a ``classification.thresholds`` entry, Dice of their region polygons."""
 
     dice_min: float = Field(0.97, ge=0, le=1)
     f1_min: float = Field(0.97, ge=0, le=1)
@@ -339,6 +340,7 @@ class ParityConfig(_Strict):
     segmentation: SegmentationOptions = SegmentationOptions()
     detection: DetectionOptions = DetectionOptions()
     instance: InstanceOptions = InstanceOptions()
+    classification: ClassificationOptions = ClassificationOptions()
 
 
 class VqaDataConfig(_Strict):
