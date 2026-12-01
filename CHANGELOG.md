@@ -7,6 +7,12 @@ config or output formats; the entry says so.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-01
+
+Classification runs, the instance task, model conversion, serving and VLM runtimes.
+Breaks output formats: the objects Parquet table gains an `object_type` column, and new
+config sections change the settings hash, so resumed runs redo finished slides once.
+
 ### Added
 
 - Tile classification runs (`task: classification`, `examples/classification.yaml`).
@@ -273,4 +279,6 @@ folder to GeoJSON, Parquet and TIFF.
 - Model conversion (FP16, INT8/FP8, TensorRT plans): v0.2.
 - Serving and remote runtimes (Triton, vLLM): v0.3 and later.
 
+[Unreleased]: https://github.com/twpkevin06222/pathoinfer/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/twpkevin06222/pathoinfer/releases/tag/v0.2.0
 [0.1.0]: https://github.com/twpkevin06222/pathoinfer/releases/tag/v0.1.0
