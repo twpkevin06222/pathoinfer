@@ -72,7 +72,8 @@
             "onnx",
             "torch",
             "tensorrt",
-            "safetensors"
+            "safetensors",
+            "hf"
           ],
           "title": "Framework",
           "type": "string"
@@ -213,7 +214,8 @@
             "onnx",
             "torch",
             "tensorrt",
-            "safetensors"
+            "safetensors",
+            "hf"
           ],
           "title": "Framework",
           "type": "string"
@@ -438,7 +440,8 @@
             "onnx",
             "torch",
             "tensorrt",
-            "safetensors"
+            "safetensors",
+            "hf"
           ],
           "title": "Framework",
           "type": "string"
@@ -656,6 +659,186 @@
       "title": "Parity",
       "type": "object"
     },
+    "PromptEntry": {
+      "additionalProperties": false,
+      "description": "A text prompt: ``phrase`` and its ``synonyms`` find objects of class ``class_id``.",
+      "properties": {
+        "phrase": {
+          "minLength": 1,
+          "title": "Phrase",
+          "type": "string"
+        },
+        "synonyms": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Synonyms",
+          "type": "array"
+        },
+        "class_id": {
+          "minimum": 0,
+          "title": "Class Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "phrase",
+        "class_id"
+      ],
+      "title": "PromptEntry",
+      "type": "object"
+    },
+    "PromptableCard": {
+      "additionalProperties": false,
+      "description": "SAM 3 as a transformers folder (``model.safetensors``, config, processor and\ntokenizer files): every tile is prompted with phrases of ``prompt_vocabulary``, and\neach detection takes its phrase's class. Every class is an object class unless\n``background_id`` names one (pathotrain's type 0 is \"every nucleus\", not background).",
+      "properties": {
+        "schema_version": {
+          "const": 1,
+          "default": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "version": {
+          "minLength": 1,
+          "title": "Version",
+          "type": "string"
+        },
+        "framework": {
+          "enum": [
+            "onnx",
+            "torch",
+            "tensorrt",
+            "safetensors",
+            "hf"
+          ],
+          "title": "Framework",
+          "type": "string"
+        },
+        "file": {
+          "const": "model.safetensors",
+          "default": "model.safetensors",
+          "title": "File",
+          "type": "string"
+        },
+        "precision": {
+          "default": "fp32",
+          "enum": [
+            "fp32",
+            "fp16",
+            "bf16",
+            "int8",
+            "fp8"
+          ],
+          "title": "Precision",
+          "type": "string"
+        },
+        "input": {
+          "$ref": "#/$defs/InputSpec"
+        },
+        "classes": {
+          "items": {
+            "$ref": "#/$defs/ClassInfo"
+          },
+          "minItems": 1,
+          "title": "Classes",
+          "type": "array"
+        },
+        "recommended_overlap": {
+          "exclusiveMaximum": 1,
+          "minimum": 0,
+          "title": "Recommended Overlap",
+          "type": "number"
+        },
+        "provenance": {
+          "$ref": "#/$defs/Provenance",
+          "default": {
+            "training_run_id": null,
+            "calibration_set_hash": null,
+            "parent_model": null,
+            "parity": null,
+            "source_metadata": {}
+          }
+        },
+        "task": {
+          "const": "promptable_segmentation",
+          "title": "Task",
+          "type": "string"
+        },
+        "background_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Class id never written, if any; no phrase may name it.",
+          "title": "Background Id"
+        },
+        "prompt_vocabulary": {
+          "items": {
+            "$ref": "#/$defs/PromptEntry"
+          },
+          "minItems": 1,
+          "title": "Prompt Vocabulary",
+          "type": "array"
+        },
+        "output": {
+          "$ref": "#/$defs/PromptableOutput",
+          "default": {
+            "labels": "labels",
+            "class_id": "class_id",
+            "score": "score"
+          }
+        }
+      },
+      "required": [
+        "name",
+        "version",
+        "framework",
+        "input",
+        "classes",
+        "recommended_overlap",
+        "task",
+        "prompt_vocabulary"
+      ],
+      "title": "PromptableCard",
+      "type": "object"
+    },
+    "PromptableOutput": {
+      "additionalProperties": false,
+      "description": "What the SAM 3 runtime returns per tile, after thresholds and overlaps: ``labels``\n``(batch, H, W)`` int32, an instance map at the tile's size (0 none); ``class_id`` and\n``score`` ``(batch, K)``, each instance id ``1..K``'s class (0 padding) and detection\nscore. Fixed by the runtime, so a card leaves it out.",
+      "properties": {
+        "labels": {
+          "const": "labels",
+          "default": "labels",
+          "title": "Labels",
+          "type": "string"
+        },
+        "class_id": {
+          "const": "class_id",
+          "default": "class_id",
+          "title": "Class Id",
+          "type": "string"
+        },
+        "score": {
+          "const": "score",
+          "default": "score",
+          "title": "Score",
+          "type": "string"
+        }
+      },
+      "title": "PromptableOutput",
+      "type": "object"
+    },
     "Provenance": {
       "additionalProperties": false,
       "properties": {
@@ -743,7 +926,8 @@
             "onnx",
             "torch",
             "tensorrt",
-            "safetensors"
+            "safetensors",
+            "hf"
           ],
           "title": "Framework",
           "type": "string"
@@ -1024,6 +1208,7 @@
       "classification": "#/$defs/ClassificationCard",
       "detection": "#/$defs/DetectionCard",
       "instance": "#/$defs/InstanceCard",
+      "promptable_segmentation": "#/$defs/PromptableCard",
       "segmentation": "#/$defs/SegmentationCard",
       "vqa": "#/$defs/VqaCard"
     },
@@ -1041,6 +1226,9 @@
     },
     {
       "$ref": "#/$defs/InstanceCard"
+    },
+    {
+      "$ref": "#/$defs/PromptableCard"
     },
     {
       "$ref": "#/$defs/VqaCard"

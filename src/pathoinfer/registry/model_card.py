@@ -1,10 +1,11 @@
 """ModelCard: everything pathoinfer needs to run a model besides its weights.
 
 pathoinfer owns this schema. A model folder holds the model file and ``model_card.json``.
-The card is one of five task variants, discriminated by ``task``, so a detection card
-cannot carry a background class or a segmentation output. ``ModelCard`` is the four
+The card is one of six task variants, discriminated by ``task``, so a detection card
+cannot carry a background class or a segmentation output. ``ModelCard`` is the five
 tile-model variants every tile code path takes (segmentation, detection, classification,
-instance); ``VqaCard`` describes a vision-language model folder; ``AnyCard`` is either. The published JSON Schema is
+instance, promptable segmentation); ``VqaCard`` describes a vision-language model folder;
+``AnyCard`` is either. The published JSON Schema is
 ``schema/model_card.v1.json``; ``docs/model_contract.md`` documents every field.
 """
 
@@ -14,12 +15,18 @@ from typing import Annotated, Any, Literal, Self
 import matplotlib
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
 
-TileTask = Literal["segmentation", "detection", "classification", "instance"]
-Task = Literal["segmentation", "detection", "classification", "instance", "vqa"]
+TileTask = Literal[
+    "segmentation", "detection", "classification", "instance", "promptable_segmentation"
+]
+Task = Literal[
+    "segmentation", "detection", "classification", "instance", "promptable_segmentation", "vqa"
+]
 Byte = Annotated[int, Field(ge=0, le=255)]
 Positive = Annotated[float, Field(gt=0)]
 RGB = tuple[int, int, int]
-Framework = Literal["onnx", "torch", "tensorrt", "safetensors"]
+# hf: a transformers model folder (weights, config and processor files); only promptable
+# segmentation tile cards (and VqaCard) use it.
+Framework = Literal["onnx", "torch", "tensorrt", "safetensors", "hf"]
 
 # The model file suffixes each framework accepts; ``card create`` infers the framework from them.
 FRAMEWORK_SUFFIXES: dict[Framework, tuple[str, ...]] = {
@@ -27,6 +34,7 @@ FRAMEWORK_SUFFIXES: dict[Framework, tuple[str, ...]] = {
     "torch": (".pt", ".pt2", ".pth", ".ts"),
     "tensorrt": (".plan", ".engine"),
     "safetensors": (".safetensors",),
+    "hf": (".safetensors",),
 }
 
 
@@ -121,6 +129,20 @@ class InstanceOutput(_Strict):
         return (self.np, self.hv, self.nt)
 
 
+class PromptableOutput(_Strict):
+    """What the SAM 3 runtime returns per tile, after thresholds and overlaps: ``labels``
+    ``(batch, H, W)`` int32, an instance map at the tile's size (0 none); ``class_id`` and
+    ``score`` ``(batch, K)``, each instance id ``1..K``'s class (0 padding) and detection
+    score. Fixed by the runtime, so a card leaves it out."""
+
+    labels: Literal["labels"] = "labels"
+    class_id: Literal["class_id"] = "class_id"
+    score: Literal["score"] = "score"
+
+    def tensor_names(self) -> tuple[str, ...]:
+        return (self.labels, self.class_id, self.score)
+
+
 class Parity(_Strict):
     """How a converted model matched its full-precision reference through the real
     stitchers. Written only when every metric was within its tolerance."""
@@ -173,6 +195,8 @@ class _Card(_Strict):
                 f"{self.framework} model file must end with "
                 f"{' or '.join(FRAMEWORK_SUFFIXES[self.framework])}, got {self.file!r}"
             )
+        if (self.framework == "hf") != (self.task == "promptable_segmentation"):  # type: ignore[attr-defined]
+            raise ValueError("framework hf is for promptable_segmentation cards, and only hf")
         n_classes = getattr(self.output, "n_classes", len(ids))  # type: ignore[attr-defined]
         if n_classes != len(ids):
             raise ValueError(f"output has {n_classes} classes, card lists {len(ids)}")
@@ -215,6 +239,42 @@ class InstanceCard(_Card):
     output: InstanceOutput
 
 
+class PromptEntry(_Strict):
+    """A text prompt: ``phrase`` and its ``synonyms`` find objects of class ``class_id``."""
+
+    phrase: str = Field(min_length=1)
+    synonyms: list[str] = []
+    class_id: int = Field(ge=0)
+
+
+class PromptableCard(_Card):
+    """SAM 3 as a transformers folder (``model.safetensors``, config, processor and
+    tokenizer files): every tile is prompted with phrases of ``prompt_vocabulary``, and
+    each detection takes its phrase's class. Every class is an object class unless
+    ``background_id`` names one (pathotrain's type 0 is "every nucleus", not background)."""
+
+    task: Literal["promptable_segmentation"]
+    file: Literal["model.safetensors"] = "model.safetensors"
+    background_id: int | None = Field(
+        None, description="Class id never written, if any; no phrase may name it."
+    )
+    prompt_vocabulary: list[PromptEntry] = Field(min_length=1)
+    output: PromptableOutput = PromptableOutput()
+
+    @model_validator(mode="after")
+    def _check_vocabulary(self) -> Self:
+        ids = {c.id for c in self.classes}
+        unknown = sorted({e.class_id for e in self.prompt_vocabulary} - ids)
+        if unknown:
+            raise ValueError(f"prompt_vocabulary class_id {unknown} not in classes {sorted(ids)}")
+        if any(e.class_id == self.background_id for e in self.prompt_vocabulary):
+            raise ValueError(f"a phrase names the background class {self.background_id}")
+        phrases = [p for e in self.prompt_vocabulary for p in (e.phrase, *e.synonyms)]
+        if len(set(phrases)) != len(phrases):
+            raise ValueError(f"prompt_vocabulary phrases and synonyms must be unique: {phrases}")
+        return self
+
+
 class VqaInput(_Strict):
     """How the slide crops a VLM sees are made: ``tile_size`` px squares read at ``mpp``
     (ICC-converted when ``icc``); ``max_pixels`` caps what the processor resizes to."""
@@ -255,12 +315,10 @@ class VqaCard(_Strict):
     provenance: Provenance = Provenance()
 
 
-ModelCard = Annotated[
-    SegmentationCard | DetectionCard | ClassificationCard | InstanceCard,
-    Field(discriminator="task"),
-]
+TileCard = SegmentationCard | DetectionCard | ClassificationCard | InstanceCard | PromptableCard
+ModelCard = Annotated[TileCard, Field(discriminator="task")]
 AnyCard = Annotated[
-    SegmentationCard | DetectionCard | ClassificationCard | InstanceCard | VqaCard,
+    SegmentationCard | DetectionCard | ClassificationCard | InstanceCard | PromptableCard | VqaCard,
     Field(discriminator="task"),
 ]
 CARD: TypeAdapter[ModelCard] = TypeAdapter(ModelCard)

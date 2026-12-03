@@ -72,7 +72,7 @@ from pathoinfer.registry.loader import (
     load_vlm,
     validate_folder,
 )
-from pathoinfer.registry.model_card import SegmentationCard, VqaCard
+from pathoinfer.registry.model_card import PromptableCard, SegmentationCard, VqaCard
 from pathoinfer.tiling.slide_id import slide_id
 
 LEVELS = ["TRACE", "DEBUG", "INFO", "SUCCESS", "WARNING", "ERROR", "CRITICAL", "ALL"]
@@ -257,6 +257,11 @@ def _config_problems(cfg: RunConfig) -> list[str]:
         return [*problems, f"model {cfg.model}: {e}"]
     if card.task != cfg.task:
         problems.append(f"config task is {cfg.task}, but {cfg.model} is a {card.task} model")
+    if isinstance(card, PromptableCard):
+        vocabulary = [e.phrase for e in card.prompt_vocabulary]
+        stray = [p for p in cfg.promptable.prompts or [] if p not in vocabulary]
+        if stray:
+            problems.append(f"promptable.prompts {stray} are not in the vocabulary {vocabulary}")
     if card.task == "classification":
         names = {c.name for c in card.classes}
         stray = sorted(set(cfg.classification.thresholds) - names)
@@ -424,6 +429,8 @@ def _info_model(args: argparse.Namespace) -> int:
             "class {} {} {}{}", c.id, c.name, list(c.color), " (background)" * (c.id == background)
         )
     logger.info("output {}", card.output.model_dump_json())
+    for e in getattr(card, "prompt_vocabulary", []):
+        logger.info("prompt {!r} -> class {} (synonyms {})", e.phrase, e.class_id, e.synonyms)
     return 0
 
 

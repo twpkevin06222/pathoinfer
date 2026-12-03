@@ -122,7 +122,7 @@ simplify_px=1.0, smooth=2, workers=0)`; the run config's `instance:` section set
 (there `workers` defaults to 4).
 
 `workers` > 0 runs steps 1 and 3 for each tile in that many `forkserver` processes
-(`tile_columns`; the stitcher thread keeps the softmax and the joining). At most
+(`hovernet_columns`, then `owned_columns`; the stitcher thread keeps the softmax and the joining). At most
 `2 * workers` tiles are in flight, so the stitch queue still back-pressures the reader,
 and results are joined in submission order, so the output equals the serial one. On the
 PanNuke mosaic with an RTX 5090: 64 tiles/s on one thread, 160 with 4 processes, 228 with

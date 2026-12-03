@@ -322,3 +322,37 @@ def test_gpu_sampler_sees_the_device_while_it_runs() -> None:
         torch.cuda.synchronize()
     assert sampler.result["gpu_used_mb"] > 0
     assert 0 <= sampler.result["gpu_util_mean"] <= sampler.result["gpu_util_max"] <= 100
+
+
+def test_promptable_writes_vocabulary_classes_with_detection_scores(
+    tmp_path: Path, slides: Path
+) -> None:
+    pytest.importorskip("transformers")
+    from tests.fixtures.tiny_sam3 import make_tiny_sam3
+
+    folder = make_tiny_sam3(tmp_path / "tiny_sam3")
+    cfg = RunConfig.model_validate(
+        {
+            "task": "promptable_segmentation",
+            "model": str(folder),
+            "slides": str(slides / "slide_name-01.tiff"),
+            "runtime": {"device": "cpu", "batch_size": 16},
+            "loader": {"num_workers": 0},
+            "outputs": {"dir": str(tmp_path / "out")},
+            # The random model scores low; this keeps some of its detections.
+            "promptable": {"threshold": 0.05, "min_size_px": 1, "workers": 0},
+        }
+    )
+    (result,) = run_batch(cfg)
+    assert result.status == "done" and result.objects > 0
+    objects = pl.read_parquet(tmp_path / "out" / "slide_name-01.objects.parquet")
+    assert len(objects) == result.objects
+    assert set(objects["class_name"]) <= {"cell", "lymphocyte"}
+    assert "cell" in set(objects["class_name"])  # class 0 is written: not background
+    assert (objects["score"] >= 0.05).all() and "perimeter_um" in objects.columns
+    path = tmp_path / "promptable.yaml"
+    path.write_text(yaml.safe_dump(cfg.model_dump(mode="json")))
+    assert main(["validate", str(path)]) == 0
+    bad = cfg.model_dump(mode="json") | {"promptable": {"prompts": ["nucleus"]}}
+    path.write_text(yaml.safe_dump(bad))
+    assert main(["validate", str(path)]) != 0  # a synonym is not a phrase

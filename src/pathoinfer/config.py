@@ -162,6 +162,23 @@ class InstanceOptions(_Strict):
     workers: int = Field(4, ge=0)
 
 
+class PromptableOptions(_Strict):
+    """SAM 3 text prompts (``runtime/local/sam3.py``, ``stitch/instance.py``). ``prompts``
+    are phrases of the card's ``prompt_vocabulary`` (each with its synonyms; none: every
+    phrase). Detections scoring at least ``threshold`` are kept, their masks cut at
+    ``mask_threshold``; where they overlap, the higher score keeps the pixels, and one left
+    with under ``min_size_px`` model pixels is dropped. ``simplify_px``, ``smooth`` and
+    ``workers`` as for ``instance``. The defaults are pathotrain's ``pathosam.eval``'s."""
+
+    prompts: list[str] | None = None
+    threshold: float = Field(0.5, gt=0, lt=1)
+    mask_threshold: float = Field(0.5, gt=0, lt=1)
+    min_size_px: int = Field(10, ge=1)
+    simplify_px: float = Field(1.0, ge=0)
+    smooth: int = Field(2, ge=0, le=5)
+    workers: int = Field(4, ge=0)
+
+
 class ClassificationOptions(_Strict):
     """Tile classification heatmaps (``stitch/heatmap.py``): each tile core gets the
     overlap-weighted mean of the probabilities of the tiles over it. ``sigma_tiles`` > 0
@@ -220,6 +237,7 @@ class RunConfig(_Strict):
     segmentation: SegmentationOptions = SegmentationOptions()
     detection: DetectionOptions = DetectionOptions()
     instance: InstanceOptions = InstanceOptions()
+    promptable: PromptableOptions = PromptableOptions()
     classification: ClassificationOptions = ClassificationOptions()
     outputs: OutputConfig = OutputConfig()
     class_colors: dict[str, tuple[Byte, Byte, Byte]] = {}
@@ -228,6 +246,7 @@ class RunConfig(_Strict):
     def settings_hash(self, card_json: str) -> str:
         """Hash of everything that changes a slide's outputs: these settings minus the
         slide list, reading and device, plus the model's card."""
+        promptable = self.task == "promptable_segmentation"
         settings = self.model_dump(
             mode="json",
             exclude={
@@ -236,6 +255,8 @@ class RunConfig(_Strict):
                 "loader": True,
                 "runtime": {"device", "batch_size"},
                 "instance": {"workers"},
+                # Only in promptable runs, so other tasks' hashes (and resume) stay as before.
+                "promptable": {"workers"} if promptable else True,
             },
         )
         blob = json.dumps({"settings": settings, "card": json.loads(card_json)}, sort_keys=True)

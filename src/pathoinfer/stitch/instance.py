@@ -1,9 +1,16 @@
-"""Instance stitcher: HoVer-Net style tile outputs to slide-level nuclei, each reported once.
+"""Instance stitcher: per-tile instance maps to slide-level objects, each reported once.
 
-Per tile (``post/instances.py``): the ``np`` softmax gives each pixel's nucleus
-probability, HoVer-Net's watershed on it and the ``hv`` maps gives an instance map, and
-each instance takes the majority non-background type of the ``nt`` argmax under it.
-Instances without a type are dropped (background is never written).
+Two kinds of tile output become an instance map with a class per instance:
+
+- HoVer-Net style (``InstanceCard``, ``post/instances.py``): the ``np`` softmax gives each
+  pixel's nucleus probability, HoVer-Net's watershed on it and the ``hv`` maps gives an
+  instance map, and each instance takes the majority non-background type of the ``nt``
+  argmax under it. Instances without a type are dropped (background is never written).
+  ``score`` is the mean probability of its type; ``nucleus_probability`` the mean ``np``.
+- SAM 3 (``PromptableCard``, ``runtime/local/sam3.py``): the runtime returns the map,
+  each instance's class and its detection score, which is its ``score``.
+
+From the instance map on (:func:`owned_columns`) both are the same.
 
 Ownership, as for detections: an instance is kept only by the tile whose core contains its
 centroid. Cores partition the slide and lie ``overlap // 2`` model pixels inside their
@@ -14,9 +21,8 @@ the overlap is below the card's ``recommended_overlap``.
 
 Polygons (``post/vectorise.py``): a tile's kept instances are traced together from its
 label map, so touching nuclei share one border line; areas equal pixel counts before
-smoothing. Each instance's ``score`` is the mean probability of its type over its pixels;
-``measurements`` add ``perimeter_um`` and ``nucleus_probability`` (the mean ``np``
-probability). Both probabilities are usable as uncertainty for review.
+smoothing. ``measurements`` hold ``perimeter_um`` and, for HoVer-Net,
+``nucleus_probability``. Scores and probabilities are usable as uncertainty for review.
 
 Everything is held as NumPy columns (one chunk per tile), read by ``io.objects.ObjectTable``.
 
@@ -41,7 +47,7 @@ from numpy.typing import NDArray
 
 from pathoinfer.post.instances import instance_types, softmax, watershed_instances
 from pathoinfer.post.vectorise import GRID_PX, label_pieces, to_features
-from pathoinfer.registry.model_card import InstanceCard
+from pathoinfer.registry.model_card import InstanceCard, PromptableCard, PromptableOutput
 from pathoinfer.runtime.base import Outputs
 from pathoinfer.stitch.base import StitchResult
 from pathoinfer.tiling.grid import SlideGrid, TileSpec
@@ -61,7 +67,6 @@ class Instances:
         return len(self.class_id)
 
 
-MEASUREMENTS = ("perimeter_um", "nucleus_probability")
 Columns = dict[str, list[Any]]
 
 
@@ -77,12 +82,13 @@ class TileSettings:
     min_size: int
     simplify_px: float
     smooth: int
+    background: int | None  # class never written; HoVer-Net's 0 is "no type"
 
 
 class InstanceStitcher:
     def __init__(
         self,
-        card: InstanceCard,
+        card: InstanceCard | PromptableCard,
         grid: SlideGrid,
         *,
         threshold: float = 0.5,
@@ -102,6 +108,7 @@ class InstanceStitcher:
             min_size=min_size_px,
             simplify_px=simplify_px,
             smooth=smooth,
+            background=0 if isinstance(card, InstanceCard) else card.background_id,
         )
         recommended = round(card.recommended_overlap * grid.tile_size)
         if grid.overlap < recommended:
@@ -111,6 +118,11 @@ class InstanceStitcher:
                 grid.overlap,
                 recommended,
             )
+        hovernet = isinstance(card, InstanceCard)
+        self._tile = hovernet_columns if hovernet else label_columns
+        self.measurements = (
+            ("perimeter_um", "nucleus_probability") if hovernet else ("perimeter_um",)
+        )
         self._columns: list[Columns] = []
         self._pending: deque[Future[Columns | None]] = deque()
         # shortcut: one pool per slide (start-up ~1 s); share it across slides if that shows
@@ -118,18 +130,22 @@ class InstanceStitcher:
 
     def add(self, specs: list[TileSpec], outputs: Outputs) -> None:
         out = self.card.output
-        nuclei = softmax(_numpy(outputs[out.np]), axis=1)[:, 1]
-        hv, types = _numpy(outputs[out.hv]), _numpy(outputs[out.nt])
+        arrays: tuple[NDArray[Any], ...]
+        if isinstance(out, PromptableOutput):
+            arrays = tuple(_numpy(outputs[name]) for name in out.tensor_names())
+        else:
+            nuclei = softmax(_numpy(outputs[out.np]), axis=1)[:, 1]
+            arrays = (nuclei, _numpy(outputs[out.hv]), _numpy(outputs[out.nt]))
         try:
             for i, spec in enumerate(specs):
-                args = (self.settings, spec, nuclei[i], hv[i], types[i])
+                args = (self.settings, spec, *(a[i] for a in arrays))
                 if not self.workers:
-                    self._keep(tile_columns(*args))
+                    self._keep(self._tile(*args))
                     continue
                 if self._pool is None:
                     context = multiprocessing.get_context("forkserver")
                     self._pool = ProcessPoolExecutor(self.workers, mp_context=context)
-                self._pending.append(self._pool.submit(tile_columns, *args))
+                self._pending.append(self._pool.submit(self._tile, *args))
                 while len(self._pending) > 2 * self.workers:
                     self._keep(self._pending.popleft().result())
         except BaseException:
@@ -155,7 +171,7 @@ class InstanceStitcher:
 
     def _result(self) -> StitchResult:
         c = self._columns
-        keys = ("geometry", "class_id", "score", "area_um2", *MEASUREMENTS)
+        keys = ("geometry", "class_id", "score", "area_um2", *self.measurements)
         joined = {k: [v for chunk in c for v in chunk[k]] for k in keys}
         geometry = np.empty(len(joined["geometry"]), dtype=object)
         geometry[:] = joined["geometry"]
@@ -167,25 +183,62 @@ class InstanceStitcher:
             class_id=np.array(joined["class_id"], np.int64),
             score=np.array(joined["score"], np.float32),
             area_um2=np.array(joined["area_um2"], np.float64),
-            measurements={k: np.array(joined[k], np.float64) for k in MEASUREMENTS},
+            measurements={k: np.array(joined[k], np.float64) for k in self.measurements},
         )
         logger.info("instance: {} objects", len(instances))
         return StitchResult(features=[], instances=instances)
 
 
-def tile_columns(
+def hovernet_columns(
     s: TileSettings,
     spec: TileSpec,
     nuclei: NDArray[np.float32],
     hv: NDArray[np.float32],
     type_logits: NDArray[np.float32],
 ) -> Columns | None:
-    """One tile's owned, typed nuclei as columns, or None. Module level, so worker
-    processes can run it."""
+    """One tile's owned, typed nuclei from HoVer-Net outputs, or None. Module level, so
+    worker processes can run it."""
     inst = watershed_instances(nuclei, hv, s.threshold, s.marker_threshold, s.min_size)
     if not inst.any():
         return None
     kinds = instance_types(inst, type_logits)
+    probs = softmax(type_logits)
+    type_prob = np.take_along_axis(probs, kinds[inst][None], 0)[0]
+    sizes = np.bincount(inst.ravel(), minlength=len(kinds))
+    nucleus_sum = np.bincount(inst.ravel(), weights=nuclei.ravel(), minlength=len(kinds))
+    with np.errstate(invalid="ignore", divide="ignore"):
+        extra = {"nucleus_probability": nucleus_sum / sizes}
+    return owned_columns(s, spec, inst, kinds, type_prob, extra)
+
+
+def label_columns(
+    s: TileSettings,
+    spec: TileSpec,
+    labels: NDArray[np.integer],
+    class_id: NDArray[np.integer],
+    score: NDArray[np.floating],
+) -> Columns | None:
+    """One tile's owned objects from a runtime's instance map ``labels``, each id ``k``'s
+    class ``class_id[k - 1]`` and score ``score[k - 1]`` (0 padding), or None."""
+    inst = labels.astype(np.int64)
+    if not inst.any():
+        return None
+    kinds = np.concatenate([[-1], class_id]).astype(np.int64)  # id 0 is no object
+    scores = np.concatenate([[0.0], score]).astype(np.float32)
+    return owned_columns(s, spec, inst, kinds, scores[inst], {})
+
+
+def owned_columns(
+    s: TileSettings,
+    spec: TileSpec,
+    inst: NDArray[np.integer],
+    kinds: NDArray[np.int64],
+    pixel_score: NDArray[np.float32],
+    extra: dict[str, NDArray[np.float64]],
+) -> Columns | None:
+    """The instances of ``inst`` (ids ``0..len(kinds)-1``, 0 none) whose centroid is in the
+    tile's core and whose class ``kinds[id]`` is not ``s.background``, as columns: polygons in level-0 px,
+    ``score`` the mean of ``pixel_score`` over each, and ``extra[name][id]`` as measurements."""
     n = len(kinds)
     sizes = np.bincount(inst.ravel(), minlength=n)
     ys, xs = np.indices(inst.shape)
@@ -197,17 +250,16 @@ def tile_columns(
         cy = (spec.ym + cy / sizes) * s.downsample
     core = spec.core
     owned = (cx >= core.x0) & (cx < core.x1) & (cy >= core.y0) & (cy < core.y1)
-    keep = owned & (kinds > 0) & (sizes > 0)
+    keep = owned & (sizes > 0)
+    if s.background is not None:
+        keep &= kinds != s.background
     keep[0] = False
     if not keep.any():
         return None
     inst = np.where(keep[inst], inst, 0)
-    probs = softmax(type_logits)
-    type_prob = np.take_along_axis(probs, kinds[inst][None], 0)[0]
-    nucleus_sum = np.bincount(inst.ravel(), weights=nuclei.ravel(), minlength=n)
-    pieces = label_pieces(inst, type_prob, kinds)  # one per kept id, in increasing id order
+    pieces = label_pieces(inst, pixel_score, kinds)  # one per kept id, in increasing id order
     for piece, i in zip(pieces, np.flatnonzero(keep), strict=True):
-        piece.extra = {"nucleus_probability": float(nucleus_sum[i] / sizes[i])}
+        piece.extra = {k: float(v[i]) for k, v in extra.items()}
     features = to_features(
         pieces,
         s.names,
@@ -224,7 +276,7 @@ def tile_columns(
         "class_id": [f.class_id for f in features],
         "score": [f.measurements["mean_probability"] for f in features],
         "area_um2": [f.measurements["area_um2"] for f in features],
-        **{k: [f.measurements[k] for f in features] for k in MEASUREMENTS},
+        **{k: [f.measurements[k] for f in features] for k in ("perimeter_um", *extra)},
     }
 
 

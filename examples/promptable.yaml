@@ -1,0 +1,49 @@
+# SAM 3 text-prompt run (pathotrain's pathosam.export folders, framework hf): every tile is
+# prompted with phrases of the card's vocabulary. Needs the sam3 extra:
+#   pip install 'pathoinfer[sam3]'
+# Validate with `pathoinfer validate`, run with `pathoinfer run`.
+# Relative paths are relative to the working directory.
+task: promptable_segmentation
+model: models/pathosam            # model folder, models:/NAME@ALIAS or hf://ORG/REPO
+slides: slides.csv                # a path, a glob, a list file (.txt, .csv/.parquet with a
+                                  # `path` column) or a YAML list of any of these
+resume: true                      # skip slides finished with the same settings
+
+# Tile size and mpp come from the model; slides without a resolution are refused.
+tiling:
+  backend: openslide
+  icc: true
+  overlap: null                   # objects up to about the overlap are reported exactly once
+  min_tissue_fraction: 0.0
+  tissue: {method: triangle}
+  artifacts: {pen: true, blur: false}
+
+runtime:
+  device: auto
+  batch_size: 8                   # SAM 3 encodes every tile at 1008 px
+  autocast: bf16                  # SAM 3 in bf16 on CUDA, as pathotrain runs it
+
+loader:
+  num_workers: 4
+  prefetch_factor: 2
+
+promptable:                       # SAM 3 (runtime/local/sam3.py)
+  prompts: null                   # vocabulary phrases (each with its synonyms); null: all
+  threshold: 0.5                  # detection score kept from
+  mask_threshold: 0.5             # mask probability cut
+  min_size_px: 10                 # overlaps go to the higher score; objects left under
+                                  # this many model px are dropped
+  simplify_px: 1.0                # polygon simplification, model px
+  smooth: 2                       # rounds of Chaikin smoothing; 0 keeps pixel edges
+  workers: 4                      # processes for per-tile polygons; 0: one thread
+
+outputs:
+  dir: outputs/promptable
+  geojson: true
+  gzip: true
+  per_class: true                 # one GeoJSON per class
+  parquet: true
+  summary_format: parquet         # or json: <slide>.summary.json, class name -> numbers
+  geoparquet: false
+
+class_colors: {}

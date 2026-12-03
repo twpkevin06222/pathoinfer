@@ -41,6 +41,7 @@ from pathoinfer.registry.model_card import (
     DetectionCard,
     InstanceCard,
     ModelCard,
+    PromptableCard,
     SegmentationCard,
 )
 from pathoinfer.runtime.base import Runtime, resolve_device
@@ -91,7 +92,7 @@ def load(cfg: RunConfig) -> Model:
     if card.task != cfg.task:
         raise ValueError(f"config task is {cfg.task}, but {cfg.model} is a {card.task} model")
     logger.debug("model card: {}", card.model_dump_json())
-    runtime = make_runtime(card, model_dir, cfg.runtime)
+    runtime = make_runtime(card, model_dir, cfg.runtime, cfg.promptable)
     runtime.warmup()
     autocast = card.framework == "torch" and not cfg.runtime.triton_url and cfg.runtime.autocast
     precision = autocast or card.precision
@@ -401,6 +402,11 @@ def make_stitcher(
             connectivity=cfg.segmentation.connectivity,
             keep_labels=cfg.outputs.tiff,
             class_targets=cfg.segmentation.class_remap(card).targets,
+        )
+    if isinstance(card, PromptableCard):
+        p = cfg.promptable  # its thresholds and min size act in the runtime
+        return InstanceStitcher(
+            card, grid, simplify_px=p.simplify_px, smooth=p.smooth, workers=p.workers
         )
     if isinstance(card, InstanceCard):
         opts = cfg.instance
