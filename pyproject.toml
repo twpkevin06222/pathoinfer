@@ -65,16 +65,20 @@ convert = [
 # llm-compressor caps torch and transformers (0.15: torch<=2.14.1, transformers<=5.21.0),
 # so the workspace lock can only move past those when it raises its caps.
 vlm-convert = ["llmcompressor>=0.15.0", "peft>=0.21.2"]
+# SAM 3 promptable segmentation (runtime/local/sam3.py): Sam3Model and Sam3TrackerModel.
+# 5.21.0 is the version verified; [vllm] caps transformers below it, so they conflict.
+sam3 = ["transformers>=5.21.0"]
 mlflow = ["mlflow-skinny"]
 hf = ["huggingface-hub"]
 # Only for io/interop.py's to_geodataframe(); never used by core or tests.
 geopandas = ["geopandas"]
-all = ["pathoinfer[onnx,trt,triton,vllm-client,serve,convert,vlm-convert,mlflow,hf,geopandas]"]
+all = ["pathoinfer[onnx,trt,triton,vllm-client,serve,convert,vlm-convert,sam3,mlflow,hf,geopandas]"]
 
 [tool.uv]
 # [vllm] needs other versions of torch, transformers and compressed-tensors than
-# [vlm-convert] (and so [all]); these let the workspace lock resolve each on its own.
+# [vlm-convert], [sam3] (and so [all]); these let the workspace lock resolve each on its own.
 conflicts = [
+    [{ package = "pathoinfer", extra = "vllm" }, { package = "pathoinfer", extra = "sam3" }],
     [{ package = "pathoinfer", extra = "vllm" }, { package = "pathoinfer", extra = "vlm-convert" }],
     [{ package = "pathoinfer", extra = "vllm" }, { package = "pathoinfer", extra = "all" }],
 ]

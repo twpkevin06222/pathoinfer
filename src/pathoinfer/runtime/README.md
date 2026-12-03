@@ -59,6 +59,7 @@ only ever sees one input shape (TensorRT, CUDA graphs) and padding never reaches
 |---|---|---|
 | `local/onnx.py` | `onnx` | Needs the `[onnx]` extra. Providers: TensorRT EP if `libnvinfer.so.10` loads, then CUDA, then CPU. On CUDA, input and outputs stay on the GPU (IO binding + DLPack). The graph's input dtype must equal `card.input.dtype`, so fp16 graphs get fp16 inputs. |
 | `local/torch.py` | `torch` | `torch.export` (`.pt2`, preferred) or TorchScript (`.pt`, `.pth`, `.ts`; deprecated by torch 2.14). `inference_mode`, optional bf16 / fp16 autocast. |
+| `local/sam3.py` | `hf` | `Sam3Runtime`, for `promptable_segmentation` cards only; needs `[sam3]` (transformers). SAM 3 prompted with the card's phrases; returns an instance map, classes and scores per tile. Runs each batch whole (no fixed-size chunks: eager PyTorch, and the per-instance width varies). Local only. |
 | `local/tensorrt.py` | `tensorrt` | TensorRT plans (`pathoinfer convert trt`), built per GPU and TensorRT version; needs `[trt]`. |
 | `remote/triton.py` | any | `TritonRuntime`: the protocol over gRPC to Triton (`runtime.triton_url`); preprocessing stays here. See `remote/README.md`. |
 

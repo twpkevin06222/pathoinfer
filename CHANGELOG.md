@@ -9,6 +9,17 @@ config or output formats; the entry says so.
 
 ### Added
 
+- SAM 3 text-prompt runs: task `promptable_segmentation` (`examples/promptable.yaml`,
+  `docs/sam3_runtime.md`). A new card variant, `PromptableCard` (framework `hf`, a
+  `prompt_vocabulary` of phrases, synonyms and classes), for pathotrain's
+  `pathosam.export` folders; `runtime/local/sam3.py` prompts every tile with the
+  vocabulary and writes each object found as an instance row (class, detection score,
+  polygon). Config section `promptable` (`prompts`, `threshold`, `mask_threshold`,
+  `min_size_px`, `simplify_px`, `smooth`, `workers`). Needs the new `[sam3]` extra
+  (transformers >= 5.21.0, which `[vllm]` cannot share). The ModelCard JSON Schema gains
+  the variant; existing cards are unchanged. `pathosam.export` cards written before
+  this release are refused: export them again.
+
 - Classification runs write `<slide>.overlay.png` too (`outputs.overlay`, on by
   default): each class's tiles merged into one area, filled in the class colour at 40%
   and outlined, with a legend. Threshold regions are not drawn.
@@ -19,6 +30,8 @@ config or output formats; the entry says so.
 
 ### Changed
 
+- `stitch/instance.py`: the per-tile step after HoVer-Net's watershed is
+  `owned_columns`, shared with SAM 3 runs; HoVer-Net outputs are unchanged.
 - `docs/model_contract.md` no longer lists a pathotrain classification export as
   missing: `pathocls.export` writes a classification card, checked to run end to end.
 

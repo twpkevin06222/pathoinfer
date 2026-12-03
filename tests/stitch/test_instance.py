@@ -3,9 +3,10 @@ import pytest
 import shapely
 import torch
 
-from pathoinfer.registry.model_card import InstanceCard, parse_card
+from pathoinfer.registry.model_card import InstanceCard, PromptableCard, parse_card
 from pathoinfer.stitch.instance import InstanceStitcher
 from pathoinfer.tiling.grid import SlideGrid
+from tests.fixtures.tiny_sam3 import CARD
 from tests.post.test_instances import ideal_hv
 
 from .test_segmentation import CORNER, DOWNSAMPLE, TILE, grid
@@ -162,3 +163,52 @@ def test_a_worker_error_reaches_the_caller() -> None:
         stitcher.add(list(g.tiles), outputs)
         stitcher.finalize()
     assert stitcher._pool is None
+
+
+def promptable_card() -> PromptableCard:
+    parsed = parse_card(
+        {
+            **CARD,
+            "input": {**CARD["input"], "tile_size": TILE, "mpp": 0.5},
+            "classes": card().model_dump()["classes"],
+            "prompt_vocabulary": [
+                {"phrase": "tumour cell", "class_id": 1},
+                {"phrase": "lymphocyte", "class_id": 2},
+            ],
+            "recommended_overlap": 32 / TILE,
+            "background_id": 0,  # so the untyped nucleus is dropped, as HoVer-Net's
+        }
+    )
+    assert isinstance(parsed, PromptableCard)
+    return parsed
+
+
+def test_promptable_instance_maps_are_owned_once_and_keep_their_scores() -> None:
+    g = grid()
+    inst, types = nucleus_map(g)
+    labels, classes, scores = [], [], []
+    for s in g.tiles:
+        crop = inst[s.ym : s.ym + TILE, s.xm : s.xm + TILE]
+        ids = np.unique(crop[crop > 0])  # renumbered 1..k per tile, as the runtime does
+        lookup = np.zeros(inst.max() + 1, np.int32)
+        lookup[ids] = np.arange(1, len(ids) + 1)
+        labels.append(lookup[crop])
+        padded = np.zeros(len(NUCLEI), np.int64)
+        padded[: len(ids)] = types[ids]
+        classes.append(padded)
+        scores.append(np.where(padded > 0, 0.75, 0.0).astype(np.float32))
+    outputs = {
+        "labels": torch.from_numpy(np.stack(labels)),
+        "class_id": torch.from_numpy(np.stack(classes)),
+        "score": torch.from_numpy(np.stack(scores)),
+    }
+    stitcher = InstanceStitcher(promptable_card(), g, workers=2)
+    stitcher.add(list(g.tiles), outputs)
+    found = stitcher.finalize().instances
+    centres = shapely.get_coordinates(shapely.centroid(found.geometry))
+    typed = [(x, y, r, t) for x, y, r, t in NUCLEI if t > 0]
+    assert len(found) == len(typed)  # class 0 is never written
+    for x, y, _, t in typed:
+        (k,) = np.flatnonzero(np.hypot(*(centres - [x, y]).T) < 4)
+        assert found.class_id[k] == t
+    assert np.allclose(found.score, 0.75) and set(found.measurements) == {"perimeter_um"}

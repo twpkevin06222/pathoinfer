@@ -25,7 +25,7 @@ provenance only.
 
 ## Fields
 
-A card is one of five variants, chosen by `task`. Each variant accepts only its own
+A card is one of six variants, chosen by `task`. Each variant accepts only its own
 fields: a detection card has no `background_id`, and every card's `output` must match its
 task.
 
@@ -94,6 +94,23 @@ pathoinfer (`post/instances.py`), not in the graph.
 | `output.nt` | str, default `nt` | `(batch, n_classes, H, W)` type logits; channel `i` is class id `i` |
 | `output.activation` | `logits` | All three are before any activation |
 | `output.n_classes` | int | Must equal `len(classes)` |
+
+### Promptable segmentation (`promptable_segmentation`)
+
+SAM 3 as a transformers folder: `model.safetensors`, `config.json` and the processor and
+tokenizer files, as `Sam3Model.from_pretrained` loads them (pathotrain's
+`pathosam.export`). Every tile is prompted with phrases of `prompt_vocabulary`; each
+object found takes its phrase's class. Runs need the `[sam3]` extra
+(`runtime/local/sam3.py`), locally only: Triton cannot serve it, and `convert` does not
+apply.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `framework`, `file` | `hf`, `model.safetensors` | `hf` is only for this task |
+| `background_id` | int or null, default null | A class never written, if any; no phrase may name it. Usually null: every class is an object class (pathotrain's type 0 is "every nucleus") |
+| `prompt_vocabulary` | list, at least one | `{phrase, synonyms, class_id}`: `phrase` and each of its `synonyms` find class `class_id` (a class of `classes`); phrases and synonyms are unique |
+| `input` | as every tile card | The tile size and mpp the model was trained at; normalisation mean = std = 0.5. SAM 3's own 1008 px input is the runtime's concern |
+| `output` | fixed, may be left out | The runtime's tensors: `labels` `(batch, H, W)` instance map, `class_id` and `score` `(batch, K)` per instance id |
 
 ### Classification
 
@@ -207,6 +224,14 @@ key; the old `pathotrain` key stays as `provenance.source_metadata.pathotrain`):
   writes 0, so tiles do not overlap unless the run config sets `tiling.overlap`), not derived
   from the receptive field. `provenance.training_run_id` is the MLflow run id stored in
   the checkpoint.
+
+pathotrain's `pathosam.export` writes a promptable segmentation card: `framework: hf`,
+classes `0..n` with colours (named after their first phrase), `background_id: null`,
+`recommended_overlap`, and its other
+provenance (base model, checkpoints, fine-tuned halves, licence) under
+`provenance.source_metadata`. Its tests check the card against
+`schema/model_card.v1.json`. Cards it wrote before 2026-12-03 (`framework: transformers`,
+`input.image_size`, top-level `licence`) are refused; export again.
 
 Checked by hand on 2026-12-01: a `pathocls` export from pathotrain's own test
 (`tests/test_pathocls.py`) passes `pathoinfer validate` and runs end to end on the

@@ -27,6 +27,7 @@ OBJECT_TYPES: dict[Task, ObjectType] = {
     "detection": "detection",
     "classification": "detection",
     "instance": "detection",  # nuclei, as QuPath's cells
+    "promptable_segmentation": "detection",  # objects SAM 3 finds, as instance's
 }
 
 

@@ -4,8 +4,8 @@ from collections.abc import Callable
 from pathlib import Path
 
 from pathoinfer._logging import log_call
-from pathoinfer.config import RuntimeConfig
-from pathoinfer.registry.model_card import Framework, ModelCard
+from pathoinfer.config import PromptableOptions, RuntimeConfig
+from pathoinfer.registry.model_card import Framework, ModelCard, PromptableCard
 from pathoinfer.runtime.base import Runtime
 from pathoinfer.runtime.local.onnx import OnnxRuntime
 from pathoinfer.runtime.local.tensorrt import TensorRTRuntime
@@ -41,9 +41,32 @@ BUILDERS: dict[Framework, Callable[[ModelCard, Path, RuntimeConfig], Runtime]] =
 
 
 @log_call
-def make_runtime(card: ModelCard, model_dir: Path, config: RuntimeConfig) -> Runtime:
+def make_runtime(
+    card: ModelCard,
+    model_dir: Path,
+    config: RuntimeConfig,
+    promptable: PromptableOptions | None = None,
+) -> Runtime:
     """``model_dir`` is the folder ``registry.loader.load_model`` returned with ``card``.
-    With ``config.triton_url`` the model runs on that Triton server instead."""
+    With ``config.triton_url`` the model runs on that Triton server instead. A
+    ``PromptableCard`` runs SAM 3 locally (``runtime/local/sam3.py``) with ``promptable``.
+
+    Raises:
+        ValueError: ``triton_url`` with a promptable card, which Triton cannot serve.
+    """
+    if isinstance(card, PromptableCard):
+        if config.triton_url:
+            raise ValueError("promptable_segmentation models run locally, not on Triton")
+        from pathoinfer.runtime.local.sam3 import Sam3Runtime
+
+        return Sam3Runtime(
+            card,
+            model_dir,
+            options=promptable,
+            device=config.device,
+            batch_size=config.batch_size,
+            autocast=config.autocast,
+        )
     if config.triton_url:
         from pathoinfer.runtime.remote.triton import TritonRuntime
 

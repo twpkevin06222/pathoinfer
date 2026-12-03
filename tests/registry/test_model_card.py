@@ -75,3 +75,42 @@ DETECTION_OUTPUT = {
 def test_invalid_cards_are_rejected(changes: dict[str, object], message: str) -> None:
     with pytest.raises(ValidationError, match=message):
         parse_card(card(**changes))
+
+
+def test_promptable_card_takes_a_vocabulary_and_fixed_outputs() -> None:
+    from pathoinfer.registry.model_card import PromptableCard
+    from tests.fixtures.tiny_sam3 import CARD
+
+    card = parse_card(CARD)
+    assert isinstance(card, PromptableCard) and card.file == "model.safetensors"
+    assert card.output.tensor_names() == ("labels", "class_id", "score")
+    assert [e.synonyms for e in card.prompt_vocabulary] == [["nucleus"], []]
+    assert card.background_id is None  # class 0 ("cell") is an object class
+
+
+@pytest.mark.parametrize(
+    ("changes", "message"),
+    [
+        ({"prompt_vocabulary": [{"phrase": "cell", "class_id": 3}]}, "not in classes"),
+        ({"background_id": 0}, "names the background class"),
+        (
+            {"prompt_vocabulary": [{"phrase": "cell", "synonyms": ["cell"], "class_id": 1}]},
+            "must be unique",
+        ),
+        ({"framework": "safetensors"}, "framework hf is for"),
+        ({"image_size": 1008}, "Extra inputs"),  # pathosam.export's cards before 2026-12
+    ],
+)
+def test_invalid_promptable_cards_are_rejected(changes: dict[str, object], message: str) -> None:
+    from tests.fixtures.tiny_sam3 import CARD
+
+    with pytest.raises(ValidationError, match=message):
+        parse_card(CARD | changes)
+
+
+def test_only_promptable_cards_use_hf() -> None:
+    data = json.loads(
+        (Path(__file__).parents[1] / "fixtures" / "tiny_seg" / "model_card.json").read_text()
+    )
+    with pytest.raises(ValidationError, match="framework hf is for"):
+        parse_card(data | {"framework": "hf", "file": "model.safetensors"})
