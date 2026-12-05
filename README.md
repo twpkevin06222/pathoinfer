@@ -1,7 +1,7 @@
 # pathoinfer
 
 <p align="center">
-  <img src="figures/pathoinfer_banner.png" alt="pathoinfer: whole slide image inference" width="100%">
+  <img src="https://raw.githubusercontent.com/twpkevin06222/pathoinfer/main/figures/pathoinfer_banner.png" alt="pathoinfer: whole slide image inference" width="100%">
 </p>
 
 > [!WARNING]
@@ -43,7 +43,7 @@ flowchart LR
 pathoinfer never imports pathotrain. The only link between them is the **model folder**:
 the model file plus a `model_card.json` (the ModelCard) that says how to feed the model
 and read its outputs: tile size, resolution, normalisation, classes and output tensors.
-pathoinfer owns the ModelCard schema ([docs/model_contract.md](docs/model_contract.md)),
+pathoinfer owns the ModelCard schema ([docs/model_contract.md](https://github.com/twpkevin06222/pathoinfer/blob/main/docs/model_contract.md)),
 so any model with a valid card runs, whoever trained it.
 
 ## Install
@@ -63,12 +63,10 @@ Requires Python 3.12 or later.
    pip install torch --index-url https://download.pytorch.org/whl/cpu
    ```
 
-2. Install patchology, then pathoinfer with the extras you need. Neither is on PyPI yet,
-   so both come from GitHub, patchology first:
+2. Install pathoinfer with the extras you need; patchology comes with it:
 
    ```bash
-   pip install "patchology @ git+https://github.com/twpkevin06222/patchology"
-   pip install "pathoinfer[onnx] @ git+https://github.com/twpkevin06222/pathoinfer"
+   pip install "pathoinfer[onnx]"
    ```
 
 | Extra | Adds |
@@ -94,7 +92,7 @@ pathoinfer info slide slide_name-01.svs     # size, levels, resolution
 
 ## Quickstart
 
-Every run is one YAML file. Copy an example from [examples/](examples/), point it at your
+Every run is one YAML file. Copy an example from [examples/](https://github.com/twpkevin06222/pathoinfer/tree/main/examples/), point it at your
 model and slides, check it, then run it:
 
 ```bash
@@ -128,7 +126,7 @@ Per slide: `<slide>.geojson.gz` with one polygon per region, `<slide>.objects.pa
 `<slide>.summary.parquet`, `<slide>.overlay.png` and, with `outputs.tiff: true`,
 `<slide>.labels.tiff`.
 Outlines are simplified and smoothed by default (`simplify_px`, `smooth`); see
-[examples/segmentation.yaml](examples/segmentation.yaml) for every option.
+[examples/segmentation.yaml](https://github.com/twpkevin06222/pathoinfer/blob/main/examples/segmentation.yaml) for every option.
 
 ### Detection
 
@@ -145,7 +143,7 @@ outputs:
 ```
 
 Each detection is kept by exactly one tile, so objects up to about the tile overlap wide
-are never counted twice. See [examples/detection.yaml](examples/detection.yaml).
+are never counted twice. See [examples/detection.yaml](https://github.com/twpkevin06222/pathoinfer/blob/main/examples/detection.yaml).
 
 ### Nucleus instances
 
@@ -167,7 +165,7 @@ Each tile's outputs go through HoVer-Net's watershed (`post/instances.py`). A nu
 kept by the one tile whose core holds its centroid, so nuclei up to about the overlap
 wide are counted once. Every nucleus is a polygon with its type, a `score` (its type's
 mean probability) and `nucleus_probability`, both usable to rank review. See
-[examples/instance.yaml](examples/instance.yaml).
+[examples/instance.yaml](https://github.com/twpkevin06222/pathoinfer/blob/main/examples/instance.yaml).
 
 ### Tile classification heatmaps
 
@@ -195,20 +193,20 @@ the threshold, as annotations in the same files; `outputs.tiff` writes a
 tiles. A card's `background_id` class (e.g. normal tissue) is not written as objects.
 pathotrain's `pathocls` exports `recommended_overlap: 0`; set `tiling.overlap` so
 neighbouring tiles are averaged. See
-[examples/classification.yaml](examples/classification.yaml).
+[examples/classification.yaml](https://github.com/twpkevin06222/pathoinfer/blob/main/examples/classification.yaml).
 
 ## Beyond `run`
 
 | Command | What it does | Docs |
 |---|---|---|
-| `pathoinfer convert fp16 \| ptq \| trt` | Writes a new model folder in FP16, INT8/FP8 (ModelOpt or ONNX Runtime) or as a TensorRT plan | [convert/README.md](src/pathoinfer/convert/README.md) |
-| `pathoinfer convert parity` | Runs a converted model and its reference through the real stitchers on mini-slides; only a pass writes the folder (and can register it in MLflow) | [convert/README.md](src/pathoinfer/convert/README.md) |
-| `pathoinfer convert vlm-merge \| vlm \| vlm-parity` | VLMs: merge LoRA adapters, quantise the language model (FP8, W4A16), and gate the result through vLLM servers | [docs/vlm_quantisation.md](docs/vlm_quantisation.md) |
-| `pathoinfer serve api` | A slide job API: submit a slide and a run config, poll, download the outputs | [serving/README.md](src/pathoinfer/serving/README.md) |
-| `pathoinfer serve triton-repo` | A Triton model repository from model folders; `runtime.triton_url` runs a config's model there | [serving/README.md](src/pathoinfer/serving/README.md) |
-| `pathoinfer serve vllm` | Prints the `vllm serve` command for a VLM folder | [serving/README.md](src/pathoinfer/serving/README.md) |
+| `pathoinfer convert fp16 \| ptq \| trt` | Writes a new model folder in FP16, INT8/FP8 (ModelOpt or ONNX Runtime) or as a TensorRT plan | [convert/README.md](https://github.com/twpkevin06222/pathoinfer/blob/main/src/pathoinfer/convert/README.md) |
+| `pathoinfer convert parity` | Runs a converted model and its reference through the real stitchers on mini-slides; only a pass writes the folder (and can register it in MLflow) | [convert/README.md](https://github.com/twpkevin06222/pathoinfer/blob/main/src/pathoinfer/convert/README.md) |
+| `pathoinfer convert vlm-merge \| vlm \| vlm-parity` | VLMs: merge LoRA adapters, quantise the language model (FP8, W4A16), and gate the result through vLLM servers | [docs/vlm_quantisation.md](https://github.com/twpkevin06222/pathoinfer/blob/main/docs/vlm_quantisation.md) |
+| `pathoinfer serve api` | A slide job API: submit a slide and a run config, poll, download the outputs | [serving/README.md](https://github.com/twpkevin06222/pathoinfer/blob/main/src/pathoinfer/serving/README.md) |
+| `pathoinfer serve triton-repo` | A Triton model repository from model folders; `runtime.triton_url` runs a config's model there | [serving/README.md](https://github.com/twpkevin06222/pathoinfer/blob/main/src/pathoinfer/serving/README.md) |
+| `pathoinfer serve vllm` | Prints the `vllm serve` command for a VLM folder | [serving/README.md](https://github.com/twpkevin06222/pathoinfer/blob/main/src/pathoinfer/serving/README.md) |
 
-[deploy/README.md](deploy/README.md) runs the job API and Triton with Docker Compose.
+[deploy/README.md](https://github.com/twpkevin06222/pathoinfer/blob/main/deploy/README.md) runs the job API and Triton with Docker Compose.
 
 ## Bring your own model
 
@@ -239,17 +237,17 @@ pathoinfer info model models/tumour-seg
 ```
 
 If anything is missing or wrong, `card create` lists every field and writes nothing.
-[docs/model_contract.md](docs/model_contract.md) documents every field, including
+[docs/model_contract.md](https://github.com/twpkevin06222/pathoinfer/blob/main/docs/model_contract.md) documents every field, including
 detection outputs (`box_format`, `box_units`, `score_threshold`).
 
 ## Outputs
 
-[docs/outputs.md](docs/outputs.md) describes every file, field and column. Every output
+[docs/outputs.md](https://github.com/twpkevin06222/pathoinfer/blob/main/docs/outputs.md) describes every file, field and column. Every output
 records the run: slide id, model name and version, pathoinfer and patchology versions,
 resolutions, tile size and overlap.
 
 **GeoJSON** follows QuPath's format (`objectType`, `classification`, `measurements`).
-Open the slide in QuPath, then File > Import objects; see [docs/qupath.md](docs/qupath.md).
+Open the slide in QuPath, then File > Import objects; see [docs/qupath.md](https://github.com/twpkevin06222/pathoinfer/blob/main/docs/qupath.md).
 To check alignment without QuPath:
 
 ```bash
@@ -307,7 +305,7 @@ are in µm and µm², from the slide's resolution.
 ## Development
 
 pathoinfer is developed in a uv workspace next to patchology and pathotrain. CI
-([.github/workflows/ci.yml](.github/workflows/ci.yml)) installs only patchology and
+([.github/workflows/ci.yml](https://github.com/twpkevin06222/pathoinfer/blob/main/.github/workflows/ci.yml)) installs only patchology and
 pathoinfer into a clean environment with CPU PyTorch, then runs ruff, mypy and the tests
 (GPU tests are skipped) and builds the wheel. To run the same checks locally:
 
@@ -318,8 +316,8 @@ mypy src
 pytest
 ```
 
-Changes are listed in [CHANGELOG.md](CHANGELOG.md).
+Changes are listed in [CHANGELOG.md](https://github.com/twpkevin06222/pathoinfer/blob/main/CHANGELOG.md).
 
 ## License
 
-Apache License 2.0, see [LICENSE](LICENSE).
+Apache License 2.0, see [LICENSE](https://github.com/twpkevin06222/pathoinfer/blob/main/LICENSE).

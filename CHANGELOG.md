@@ -30,6 +30,9 @@ config or output formats; the entry says so.
 
 ### Changed
 
+- pathoinfer is on PyPI: `pip install "pathoinfer[onnx]"` (patchology comes with it).
+  The README's links are absolute, so they work on PyPI, and the package lists its
+  classifiers and project links.
 - `stitch/instance.py`: the per-tile step after HoVer-Net's watershed is
   `owned_columns`, shared with SAM 3 runs; HoVer-Net outputs are unchanged.
 - `docs/model_contract.md` no longer lists a pathotrain classification export as
