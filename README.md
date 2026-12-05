@@ -80,6 +80,7 @@ Requires Python 3.12 or later.
 | `vlm-convert` | VLM quantisation with llm-compressor (`docs/vlm_quantisation.md`) |
 | `triton`, `vllm-client` | Clients for models on Triton or vLLM servers |
 | `serve` | The slide job API (`src/pathoinfer/serving/README.md`) |
+| `sam3` | SAM 3 text-prompt segmentation, task `promptable_segmentation` (`docs/sam3_runtime.md`); transformers 5.21+, so not in the same environment as `vllm` |
 | `all` | Every extra above |
 | `vllm` | The offline vLLM engine; Python 3.13+, Linux, in its own environment (not in `all`) |
 
