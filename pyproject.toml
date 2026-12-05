@@ -8,6 +8,32 @@ authors = [
     { name = "twpkevin06222", email = "tengwaipokevin@gmail.com" }
 ]
 requires-python = ">=3.12"
+keywords = [
+    "pathology",
+    "computational-pathology",
+    "whole-slide-image",
+    "wsi",
+    "inference",
+    "segmentation",
+    "onnx",
+    "tensorrt",
+    "geojson",
+    "qupath",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Science/Research",
+    "Intended Audience :: Developers",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Topic :: Scientific/Engineering :: Image Processing",
+    "Topic :: Scientific/Engineering :: Medical Science Apps.",
+    "Typing :: Typed",
+]
 dependencies = [
     "duckdb>=2.0.0",
     "loguru>=0.7.3",
@@ -29,6 +55,12 @@ dependencies = [
     "torch>=2.14.0",
     "tqdm>=4.70.1",
 ]
+
+[project.urls]
+Homepage = "https://github.com/twpkevin06222/pathoinfer"
+Source = "https://github.com/twpkevin06222/pathoinfer"
+Issues = "https://github.com/twpkevin06222/pathoinfer/issues"
+Changelog = "https://github.com/twpkevin06222/pathoinfer/blob/main/CHANGELOG.md"
 
 [project.scripts]
 pathoinfer = "pathoinfer.cli:main"
@@ -95,6 +127,9 @@ explicit = true
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
+
+[tool.hatch.build]
+exclude = ["figures/"]  # the README's banner is served from GitHub
 
 [dependency-groups]
 dev = [
