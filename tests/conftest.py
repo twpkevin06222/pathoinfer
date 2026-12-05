@@ -46,9 +46,15 @@ def vqa_folder(tmp_path: Path) -> Callable[..., Path]:
 
 
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
-    if shutil.which("nvidia-smi"):
-        return
-    skip = pytest.mark.skip(reason="no CUDA GPU (nvidia-smi not found)")
+    if not shutil.which("nvidia-smi"):
+        reason = "no CUDA GPU (nvidia-smi not found)"
+    else:
+        import torch  # only once a GPU is present: CPU-only torch on a GPU machine
+
+        if torch.cuda.is_available():
+            return
+        reason = "torch has no CUDA (CPU-only build?)"
+    skip = pytest.mark.skip(reason=reason)
     for item in items:
         if "gpu" in item.keywords:
             item.add_marker(skip)
