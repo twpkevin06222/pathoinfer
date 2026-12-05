@@ -26,7 +26,7 @@ def vqa_folder(tmp_path: Path) -> Callable[..., Path]:
     def make(precision: str = "bf16", quant: dict[str, Any] | None = None, **inputs: Any) -> Path:
         folder = tmp_path / f"vqa-{precision}"
         folder.mkdir()
-        config = {"architectures": ["Qwen3VLForConditionalGeneration"]}
+        config: dict[str, Any] = {"architectures": ["Qwen3VLForConditionalGeneration"]}
         if quant is not None:
             config["quantization_config"] = quant
         (folder / "config.json").write_text(json.dumps(config))
