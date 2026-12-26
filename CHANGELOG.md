@@ -7,6 +7,13 @@ config or output formats; the entry says so.
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-26
+
+SAM 3 text-prompt runs, overlays for classification runs, warnings about ICC settings, and
+a torch cap that keeps TorchScript models loading. Existing configs work unchanged and
+finished slides are not run again. Finished classification slides therefore get no
+overlay: set `resume: false` to write it.
+
 ### Added
 
 - SAM 3 text-prompt runs: task `promptable_segmentation` (`examples/promptable.yaml`,
@@ -324,6 +331,7 @@ folder to GeoJSON, Parquet and TIFF.
 - Model conversion (FP16, INT8/FP8, TensorRT plans): v0.2.
 - Serving and remote runtimes (Triton, vLLM): v0.3 and later.
 
-[Unreleased]: https://github.com/twpkevin06222/pathoinfer/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/twpkevin06222/pathoinfer/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/twpkevin06222/pathoinfer/releases/tag/v0.2.1
 [0.2.0]: https://github.com/twpkevin06222/pathoinfer/releases/tag/v0.2.0
 [0.1.0]: https://github.com/twpkevin06222/pathoinfer/releases/tag/v0.1.0
