@@ -49,7 +49,7 @@ task.
 | `input.normalisation.mean` | 3 floats | required | Per channel, after scaling |
 | `input.normalisation.std` | 3 floats > 0 | required | Per channel, after scaling |
 | `input.normalisation.scale` | float > 0 | `1/255` | Applied first: `(pixel * scale - mean) / std` |
-| `input.icc` | bool | `true` | Convert the slide's ICC profile to sRGB before inference |
+| `input.icc` | bool | `true` | Convert the slide's ICC profile to sRGB before inference, as the training tiles were. Set it: a card without it loads as `true` with a warning |
 | `classes[]` | `{id, name, color}` | required, at least one | `id` is the output channel (segmentation, classification) or label (detection). Ids are `0 .. n-1` in order; names are unique; `color` is `[r, g, b]` in 0-255 |
 | `recommended_overlap` | float in `[0, 1)` | required | Tile overlap used when the run config leaves `patchology.tile_overlap` null |
 | `provenance.training_run_id` | str or null | null | Training run that produced the weights |

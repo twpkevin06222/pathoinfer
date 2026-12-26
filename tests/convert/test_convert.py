@@ -13,7 +13,7 @@ import torch
 from pathoinfer.cli import main
 from pathoinfer.config import CalibrationConfig, ParityConfig, QuantConfig
 from pathoinfer.convert import parity
-from pathoinfer.convert.common import match_nodes, write_variant
+from pathoinfer.convert.common import calibration_tiles, match_nodes, write_variant
 from pathoinfer.convert.fp16 import to_fp16
 from pathoinfer.convert.parity import auc, gate
 from pathoinfer.registry.loader import load_model
@@ -46,6 +46,14 @@ def broken(out: Path) -> Path:
     w2.CopyFrom(onnx.numpy_helper.from_array(flipped, "w2"))
     write_variant(card, out, lambda p: onnx.save(model, p), precision="fp32", version="1+bad")
     return out
+
+
+def test_calibration_hash_tracks_icc(slide: Path) -> None:
+    card, _ = load_model(str(TINY))
+    no_icc = card.model_copy(update={"input": card.input.model_copy(update={"icc": False})})
+    _, with_icc = calibration_tiles(card, [slide], 4)
+    assert calibration_tiles(card, [slide], 4)[1] == with_icc
+    assert calibration_tiles(no_icc, [slide], 4)[1] != with_icc
 
 
 def test_fp16_conversion_records_its_parent(tmp_path: Path) -> None:

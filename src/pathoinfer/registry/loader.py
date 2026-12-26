@@ -24,6 +24,7 @@ import warnings
 from pathlib import Path
 from typing import Any, get_args
 
+from loguru import logger
 from pydantic import ValidationError
 
 from pathoinfer._extras import extra, require
@@ -80,7 +81,8 @@ def resolve_local(path: Path) -> tuple[AnyCard, Path]:
     if LEGACY_KEY in meta:
         warnings.warn(
             f"{onnx} has only the legacy '{LEGACY_KEY}' metadata; wrap it once with "
-            "`pathoinfer card create` to get a model folder",
+            "`pathoinfer card create` to get a model folder. It does not say whether training "
+            "tiles were ICC-converted: input.icc is assumed true",
             DeprecationWarning,
             stacklevel=2,
         )
@@ -118,18 +120,26 @@ def graph_problems(card: AnyCard, folder: Path) -> list[str]:
 
 
 def parse_or_raise(data: Any, origin: str) -> AnyCard:
-    """:func:`parse_any_card`, with errors as a CardError listing ``field.path: problem``."""
+    """:func:`parse_any_card`, with errors as a CardError listing ``field.path: problem``.
+    Warns when the card leaves out ``input.icc``, which then defaults to true."""
     task = data.get("task") if isinstance(data, dict) else None
     if task not in get_args(Task):
         raise CardError(f"{origin}: task must be one of {', '.join(get_args(Task))}, got {task!r}")
     try:
-        return parse_any_card(data)
+        card = parse_any_card(data)
     except ValidationError as e:
         problems = [
             f"  {'.'.join(str(part) for part in err['loc'][1:]) or '(card)'}: {err['msg']}"
             for err in e.errors()
         ]
         raise CardError(f"{origin} is not a valid {task} card:\n" + "\n".join(problems)) from e
+    if "icc" not in card.input.model_fields_set:
+        logger.warning(
+            "{}: input.icc is not set, assuming true; set it to whether the training tiles "
+            "were ICC-converted",
+            origin,
+        )
+    return card
 
 
 def _checked(data: Any, folder: Path, origin: str) -> AnyCard:

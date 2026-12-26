@@ -37,7 +37,7 @@ if __name__ == "__main__":  # required: workers re-import the main script
 | `min_tissue_fraction` | `0.0` | Keep a tile when tissue covers at least this fraction; `0` keeps any tile tissue touches |
 | `mpp_override` | `None` | Level-0 mpp for slides that do not report one. Without it such slides raise `SlideResolutionError`. Pass it only when you know the value. |
 | `tissue`, `artifacts` | patchology defaults | patchology's `TissueConfig` and `ArtifactConfig` (detection method, pen and blur removal) |
-| `icc` | `True` | ICC profile to sRGB, for the tissue thumbnail and every tile |
+| `icc` | `True` | ICC profile to sRGB for every tile; tissue is always detected on the stored pixels |
 | `tissue_mask` | `None` | A custom mask instead of detection (any patchology `MaskSource`) |
 
 ## Coordinates and reading

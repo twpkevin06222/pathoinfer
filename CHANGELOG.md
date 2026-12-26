@@ -30,6 +30,8 @@ config or output formats; the entry says so.
 
 ### Changed
 
+- A model card without `input.icc` logs a warning when it loads (it is still assumed
+  `true`), and so does a run whose `tiling.icc: false` overrides a card that asks for ICC.
 - pathoinfer is on PyPI: `pip install "pathoinfer[onnx]"` (patchology comes with it).
   The README's links are absolute, so they work on PyPI, and the package lists its
   classifiers and project links.
@@ -40,6 +42,9 @@ config or output formats; the entry says so.
 
 ### Fixed
 
+- The calibration set hash includes `input.icc`, so tiles read with and without ICC
+  conversion no longer share a hash. New hashes differ from earlier ones.
+- The docs said ICC conversion applied to tissue detection; it applies to tiles only.
 - `analysis.class_density` and `score_histogram` counted a classification run's
   threshold regions as well as its tiles; they now count tiles only, as the summary
   does. Objects tables from before 0.2.0 (no `object_type` column) still work, alone or
