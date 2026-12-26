@@ -138,7 +138,7 @@ class InstanceStitcher:
             arrays = (nuclei, _numpy(outputs[out.hv]), _numpy(outputs[out.nt]))
         try:
             for i, spec in enumerate(specs):
-                args = (self.settings, spec, *(a[i] for a in arrays))
+                args: tuple[Any, ...] = (self.settings, spec, *(a[i] for a in arrays))
                 if not self.workers:
                     self._keep(self._tile(*args))
                     continue

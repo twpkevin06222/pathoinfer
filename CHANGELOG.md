@@ -42,6 +42,8 @@ config or output formats; the entry says so.
 
 ### Fixed
 
+- torch is capped below 2.16, which removed the `torch.jit.load` that TorchScript models
+  need.
 - The calibration set hash includes `input.icc`, so tiles read with and without ICC
   conversion no longer share a hash. New hashes differ from earlier ones.
 - The docs said ICC conversion applied to tissue detection; it applies to tiles only.
