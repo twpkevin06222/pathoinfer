@@ -92,6 +92,12 @@ def load(cfg: RunConfig) -> Model:
     if card.task != cfg.task:
         raise ValueError(f"config task is {cfg.task}, but {cfg.model} is a {card.task} model")
     logger.debug("model card: {}", card.model_dump_json())
+    if card.input.icc and not cfg.tiling.icc:
+        logger.warning(
+            "tiling.icc is false, but {} expects ICC-converted tiles (its card's input.icc); "
+            "its results may be worse",
+            card.name,
+        )
     runtime = make_runtime(card, model_dir, cfg.runtime, cfg.promptable)
     runtime.warmup()
     autocast = card.framework == "torch" and not cfg.runtime.triton_url and cfg.runtime.autocast

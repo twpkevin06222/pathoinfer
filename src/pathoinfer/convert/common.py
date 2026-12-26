@@ -56,7 +56,7 @@ def calibration_tiles(
 ) -> tuple[NDArray[np.uint8], str]:
     """``n_tiles`` uint8 NHWC tiles at the card's tile size and mpp, spread evenly over
     ``slides`` (tissue tiles only, chosen at random with ``seed``), and a hash of exactly
-    which tiles were read (slide ids, positions, tiling)."""
+    which tiles were read (slide ids, positions, tiling, ICC)."""
     if not slides:
         raise ValueError("no calibration slides")
     rng = np.random.default_rng(seed)
@@ -77,7 +77,12 @@ def calibration_tiles(
     if not tiles:
         raise ValueError("no tissue tiles in the calibration slides")
     blob = json.dumps(
-        {"tiles": keys, "tile_size": card.input.tile_size, "mpp": card.input.mpp}
+        {
+            "tiles": keys,
+            "tile_size": card.input.tile_size,
+            "mpp": card.input.mpp,
+            "icc": card.input.icc,
+        }
     ).encode()
     logger.info("calibration: {} tiles from {} slides", len(tiles), len(slides))
     return np.stack(tiles), hashlib.sha256(blob).hexdigest()[:16]

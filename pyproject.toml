@@ -1,6 +1,6 @@
 [project]
 name = "pathoinfer"
-version = "0.2.0"
+version = "0.2.1"
 description = "Whole slide image inference for pathotrain models, built on patchology."
 readme = "README.md"
 license = "Apache-2.0"
@@ -52,7 +52,7 @@ dependencies = [
     "scipy>=1.18.1",
     "shapely>=2",
     "tifffile>=2026.10.15",
-    "torch>=2.14.0",
+    "torch>=2.14.0,<2.16",  # 2.16 removed torch.jit, which loads TorchScript models
     "tqdm>=4.70.1",
 ]
 

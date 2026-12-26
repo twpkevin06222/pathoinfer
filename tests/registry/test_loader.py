@@ -27,6 +27,19 @@ def test_folder_loads() -> None:
     assert (folder / card.file).is_file()
 
 
+def test_a_card_without_icc_warns_and_assumes_it(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    folder = shutil.copytree(FOLDER, tmp_path / "m")
+    load_model(folder)
+    assert "input.icc" not in caplog.text
+    data = json.loads((folder / "model_card.json").read_text())
+    del data["input"]["icc"]
+    (folder / "model_card.json").write_text(json.dumps(data))
+    card, _ = load_model(folder)
+    assert card.input.icc and "input.icc is not set, assuming true" in caplog.text
+
+
 def test_folder_whose_model_file_is_missing_is_rejected(tmp_path: Path) -> None:
     shutil.copy(FOLDER / "model_card.json", tmp_path)
     with pytest.raises(CardError, match="'model.onnx', which is not in"):

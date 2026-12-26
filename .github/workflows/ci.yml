@@ -30,7 +30,7 @@ jobs:
       - name: Install (clean venv, CPU torch)
         run: |
           uv venv .venv
-          uv pip install torch --index-url https://download.pytorch.org/whl/cpu
+          uv pip install "torch<2.16" --index-url https://download.pytorch.org/whl/cpu
           uv pip install "patchology @ git+https://github.com/twpkevin06222/patchology@${PATCHOLOGY_REF}"
           # --no-sources: ignore the workspace's CUDA torch index; the CPU torch above stays.
           # onnx runs the FP16, ONNX Runtime INT8 and parity tests; ModelOpt and TensorRT

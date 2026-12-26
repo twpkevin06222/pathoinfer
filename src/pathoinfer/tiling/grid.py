@@ -149,8 +149,9 @@ def build_grid(
     """Grid of ``tile_size`` px tiles at ``mpp`` with ``overlap`` px (model space) between
     neighbours, keeping tiles that touch tissue.
 
-    Tissue comes from patchology: detected on the thumbnail (ICC calibrated when ``icc``)
-    or ``tissue_mask``, minus pen marks and blur as ``artifacts`` says.
+    Tissue comes from patchology: detected on the thumbnail's stored pixels (never ICC
+    calibrated) or ``tissue_mask``, minus pen marks and blur as ``artifacts`` says.
+    ``icc`` applies to the tiles :func:`read_tile` reads.
 
     Raises:
         SlideResolutionError: the slide has no mpp in its metadata and no ``mpp_override``.

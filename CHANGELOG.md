@@ -7,6 +7,13 @@ config or output formats; the entry says so.
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-26
+
+SAM 3 text-prompt runs, overlays for classification runs, warnings about ICC settings, and
+a torch cap that keeps TorchScript models loading. Existing configs work unchanged and
+finished slides are not run again. Finished classification slides therefore get no
+overlay: set `resume: false` to write it.
+
 ### Added
 
 - SAM 3 text-prompt runs: task `promptable_segmentation` (`examples/promptable.yaml`,
@@ -30,6 +37,8 @@ config or output formats; the entry says so.
 
 ### Changed
 
+- A model card without `input.icc` logs a warning when it loads (it is still assumed
+  `true`), and so does a run whose `tiling.icc: false` overrides a card that asks for ICC.
 - pathoinfer is on PyPI: `pip install "pathoinfer[onnx]"` (patchology comes with it).
   The README's links are absolute, so they work on PyPI, and the package lists its
   classifiers and project links.
@@ -40,6 +49,11 @@ config or output formats; the entry says so.
 
 ### Fixed
 
+- torch is capped below 2.16, which removed the `torch.jit.load` that TorchScript models
+  need.
+- The calibration set hash includes `input.icc`, so tiles read with and without ICC
+  conversion no longer share a hash. New hashes differ from earlier ones.
+- The docs said ICC conversion applied to tissue detection; it applies to tiles only.
 - `analysis.class_density` and `score_histogram` counted a classification run's
   threshold regions as well as its tiles; they now count tiles only, as the summary
   does. Objects tables from before 0.2.0 (no `object_type` column) still work, alone or
@@ -317,6 +331,7 @@ folder to GeoJSON, Parquet and TIFF.
 - Model conversion (FP16, INT8/FP8, TensorRT plans): v0.2.
 - Serving and remote runtimes (Triton, vLLM): v0.3 and later.
 
-[Unreleased]: https://github.com/twpkevin06222/pathoinfer/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/twpkevin06222/pathoinfer/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/twpkevin06222/pathoinfer/releases/tag/v0.2.1
 [0.2.0]: https://github.com/twpkevin06222/pathoinfer/releases/tag/v0.2.0
 [0.1.0]: https://github.com/twpkevin06222/pathoinfer/releases/tag/v0.1.0

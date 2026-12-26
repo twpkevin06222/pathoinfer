@@ -256,6 +256,20 @@ def test_an_error_mid_slide_stops_the_reader_processes(tmp_path: Path, slides: P
     assert not (tmp_path / "out" / "slide_name-01.done.json").exists()
 
 
+def test_turning_off_icc_warns_only_when_the_card_wants_it(
+    tmp_path: Path, slides: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    load(config(tmp_path / "on", slides, "segmentation"))
+    cfg = config(tmp_path / "card_off", slides, "segmentation", tiling={"icc": False})
+    path = Path(cfg.model) / "model_card.json"
+    card = json.loads(path.read_text())
+    path.write_text(json.dumps(card | {"input": card["input"] | {"icc": False}}))
+    load(cfg)
+    assert "tiling.icc" not in caplog.text
+    load(config(tmp_path / "off", slides, "segmentation", tiling={"icc": False}))
+    assert "tiling.icc is false" in caplog.text
+
+
 def test_reader_processes_give_the_same_result(tmp_path: Path, slides: Path) -> None:
     serial = run_slide(config(tmp_path, slides, "detection"), slides / "slide_name-01.tiff")
     parallel = run_slide(

@@ -20,7 +20,7 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=ghcr.io/astral-sh/uv:0.7.13 /uv /usr/local/bin/uv
 
-RUN uv pip install torch --index-url "https://download.pytorch.org/whl/${TORCH_INDEX}"
+RUN uv pip install "torch<2.16" --index-url "https://download.pytorch.org/whl/${TORCH_INDEX}"
 RUN uv pip install "patchology @ git+https://github.com/twpkevin06222/patchology@${PATCHOLOGY_REF}"
 
 WORKDIR /opt/pathoinfer
