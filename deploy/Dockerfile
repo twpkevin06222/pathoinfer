@@ -7,7 +7,7 @@ FROM python:3.12-slim
 
 ARG TORCH_INDEX=cpu
 # The patchology commit pathoinfer is tested against (as in .github/workflows/ci.yml).
-ARG PATCHOLOGY_REF=593b13b8bbb197c0cbaf4d806a51fa7376dbe53b
+ARG PATCHOLOGY_REF=e922533e1c175ebf1a5edb8592a2d67914c24a38
 
 # UV_HTTP_TIMEOUT: the CUDA wheels are large and NVIDIA's index can be slow.
 ENV PYTHONUNBUFFERED=1 \
