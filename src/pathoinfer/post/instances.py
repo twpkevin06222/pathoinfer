@@ -26,7 +26,8 @@ DISK = np.hypot(*np.mgrid[-2:3, -2:3]) <= 2.5  # 5 x 5 ellipse, HoVer-Net's mark
 
 def softmax(logits: NDArray[np.floating], axis: int = 0) -> NDArray[np.float32]:
     shifted = np.exp(logits - logits.max(axis, keepdims=True))
-    return (shifted / shifted.sum(axis, keepdims=True)).astype(np.float32)
+    probs: NDArray[np.float32] = (shifted / shifted.sum(axis, keepdims=True)).astype(np.float32)
+    return probs
 
 
 def _minmax(x: NDArray[np.floating]) -> NDArray[np.floating]:
