@@ -7,6 +7,10 @@ config or output formats; the entry says so.
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-30
+
+Installs with patchology 0.2. Results, configs and output formats are unchanged.
+
 ### Changed
 
 - Allow patchology 0.2. CI and the Docker image pin patchology's `v0.2.0` commit.
@@ -335,7 +339,8 @@ folder to GeoJSON, Parquet and TIFF.
 - Model conversion (FP16, INT8/FP8, TensorRT plans): v0.2.
 - Serving and remote runtimes (Triton, vLLM): v0.3 and later.
 
-[Unreleased]: https://github.com/twpkevin06222/pathoinfer/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/twpkevin06222/pathoinfer/compare/v0.2.2...HEAD
+[0.2.2]: https://github.com/twpkevin06222/pathoinfer/releases/tag/v0.2.2
 [0.2.1]: https://github.com/twpkevin06222/pathoinfer/releases/tag/v0.2.1
 [0.2.0]: https://github.com/twpkevin06222/pathoinfer/releases/tag/v0.2.0
 [0.1.0]: https://github.com/twpkevin06222/pathoinfer/releases/tag/v0.1.0
