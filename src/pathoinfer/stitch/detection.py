@@ -29,7 +29,7 @@ exists.
 """
 
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 import numpy as np
 import shapely
@@ -183,7 +183,12 @@ class DetectionStitcher:
                 np.empty(0, bool),
             )
         c = self._chunks
-        probs = None if c[0].probs is None else np.concatenate([x.probs for x in c])
+        # Every chunk comes from the same card, so all of them have probs or none does.
+        probs = (
+            None
+            if c[0].probs is None
+            else np.concatenate([cast(NDArray[np.float32], x.probs) for x in c])
+        )
         return _Chunk(
             np.concatenate([x.boxes for x in c]),
             np.concatenate([x.scores for x in c]),
