@@ -312,6 +312,7 @@ pathoinfer into a clean environment with CPU PyTorch, then runs ruff, mypy and t
 
 ```bash
 uv pip install -e ".[onnx,serve]" --group dev
+pre-commit install  # run ruff, mypy and a secret scan (gitleaks) on every commit
 ruff check && ruff format --check
 mypy src
 pytest
