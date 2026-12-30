@@ -13,7 +13,7 @@ concurrency:
 
 env:
   # The patchology commit pathoinfer is tested against; bump it with patchology changes.
-  PATCHOLOGY_REF: 593b13b8bbb197c0cbaf4d806a51fa7376dbe53b
+  PATCHOLOGY_REF: e922533e1c175ebf1a5edb8592a2d67914c24a38
   PYTHONUNBUFFERED: "1"
 
 jobs:

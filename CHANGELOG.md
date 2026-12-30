@@ -7,6 +7,10 @@ config or output formats; the entry says so.
 
 ## [Unreleased]
 
+### Changed
+
+- Allow patchology 0.2. CI and the Docker image pin patchology's `v0.2.0` commit.
+
 ## [0.2.1] - 2026-12-26
 
 SAM 3 text-prompt runs, overlays for classification runs, warnings about ICC settings, and
