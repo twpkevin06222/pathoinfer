@@ -3,7 +3,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from patchology import open_slide
+from patchology import Stains, open_slide
+from patchology.color import REFERENCE_STAINS, macenko_normalize
 from pathoinfer.tiling.grid import SlideGrid, SlideResolutionError, build_grid, read_tile
 from pathoinfer.tiling.slide_id import slide_id
 
@@ -114,3 +115,16 @@ def test_slide_id_is_stable_across_copies(slide_path: Path, tmp_path: Path) -> N
 def test_invalid_geometry_is_rejected(slide_path: Path) -> None:
     with pytest.raises(ValueError, match="overlap"):
         grid_for(slide_path, tile_size=64, overlap=64)
+
+
+def test_stain_normalised_tiles_match_patchology(slide_path: Path) -> None:
+    """The tiles a model trained on through patchology are the tiles it gets here."""
+    options = {"tile_size": 256, "mpp": 0.5, "overlap": 0, "icc": False}
+    grid = grid_for(slide_path, **options, stain_normalization="macenko", stain_sample_tiles=10**6)
+    plain = grid_for(slide_path, **options)
+    assert grid.stains is not None and plain.stains is None
+    with open_slide(slide_path) as slide:
+        stored = np.stack([read_tile(slide, plain, s) for s in plain.tiles])
+        got = np.stack([read_tile(slide, grid, s) for s in grid.tiles])
+    want = macenko_normalize(stored, Stains.estimate(stored), REFERENCE_STAINS)
+    assert np.array_equal(got, want) and not np.array_equal(got, stored)

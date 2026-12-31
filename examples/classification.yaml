@@ -3,6 +3,14 @@
 task: classification
 model: models/classification
 slides: slides/*.svs
+tiling:
+  icc: true                       # ICC profile -> sRGB, when the model card also asks for it
+  stain_normalization: null       # or macenko (H&E only): set what the model trained with
+                                  # (pathotrain's data.color); the model card does not say
+  # stain_target: stains.json     # macenko target: an image, or a .json from
+                                  # patchology.utilities.estimate_stains; default: the
+                                  # classic reference stains
+  stain_sample_tiles: 64          # tiles per slide its own stains are estimated from
 classification:
   sigma_tiles: 0           # Gaussian over the core grid, in tiles; 0 = none
   thresholds:              # class name -> probability its region polygons start at
