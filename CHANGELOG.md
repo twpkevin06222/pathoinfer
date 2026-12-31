@@ -7,6 +7,11 @@ config or output formats; the entry says so.
 
 ## [Unreleased]
 
+### Fixed
+
+- `convert ptq` failed on ONNX models over 2 GB ("Unable to parse proto from file"). Like
+  `convert fp16`, it now keeps their weights in `<file>.data` beside the graph.
+
 ## [0.2.2] - 2026-12-30
 
 Installs with patchology 0.2. Results, configs and output formats are unchanged.

@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from pathoinfer.config import CalibrationConfig, QuantConfig
-from pathoinfer.convert import parity
+from pathoinfer.convert import common, parity
 from pathoinfer.convert.fp16 import to_fp16
 from pathoinfer.registry.loader import load_model
 
@@ -71,6 +71,31 @@ def test_modelopt_int8_writes_qdq_and_records_calibration(tmp_path: Path, slide:
     assert card.precision == "int8" and card.provenance.calibration_set_hash
     ops = {n.op_type for n in onnx.load(tmp_path / "int8" / "model.onnx").graph.node}
     assert "QuantizeLinear" in ops and "DequantizeLinear" in ops
+
+
+@pytest.mark.parametrize("engine", ["modelopt", "ort"])
+def test_ptq_keeps_large_weights_beside_the_graph(
+    tmp_path: Path, slide: Path, engine: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Over 2 GB, protobuf cannot hold the weights: every file on the way needs them outside."""
+    if engine == "modelopt":
+        pytest.importorskip("modelopt.onnx.quantization")
+    from pathoinfer.convert.ptq import quantise
+
+    cfg = quant(slide).model_copy(update={"engine": engine})
+    source = wide(tmp_path / "wide")
+    quantise(source, tmp_path / "small", cfg)
+    monkeypatch.setattr(common, "EXTERNAL_BYTES", 1000)  # the same model now counts as large
+    # The flag both engines need for their own files; small models quantise without it.
+    assert common.save_onnx(onnx.load(source / "model.onnx"), tmp_path / "direct.onnx")
+    quantise(source, tmp_path / "large", cfg)
+    assert (tmp_path / "large" / "model.onnx.data").is_file()
+
+    def weights(name: str) -> dict[str, bytes]:
+        graph = onnx.load(tmp_path / name / "model.onnx").graph
+        return {t.name: onnx.numpy_helper.to_array(t).tobytes() for t in graph.initializer}
+
+    assert weights("large") == weights("small")
 
 
 @pytest.mark.gpu
