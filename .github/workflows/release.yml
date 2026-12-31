@@ -151,7 +151,7 @@ jobs:
           fi
       - run: |
           if gh release view "${TAG}" >/dev/null 2>&1; then
-            gh release upload "${TAG}" dist/* --clobber
+            gh release upload "${TAG}" dist/* CHANGELOG.md --clobber
           else
-            gh release create "${TAG}" dist/* --verify-tag --title "pathoinfer ${VERSION}" --notes-file notes.md
+            gh release create "${TAG}" dist/* CHANGELOG.md --verify-tag --title "pathoinfer ${VERSION}" --notes-file notes.md
           fi
