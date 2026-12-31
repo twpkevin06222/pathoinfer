@@ -28,7 +28,7 @@ from numpy.typing import NDArray
 from pathoinfer._extras import extra, require
 from pathoinfer._logging import log_call
 from pathoinfer.config import QuantConfig, expand_slides
-from pathoinfer.convert.common import calibration_tiles, match_nodes, write_variant
+from pathoinfer.convert.common import calibration_tiles, match_nodes, save_onnx, write_variant
 from pathoinfer.registry.loader import load_model
 from pathoinfer.registry.model_card import ModelCard
 from pathoinfer.runtime.base import preprocess, resolve_device
@@ -57,11 +57,11 @@ def quantise(source: str | Path, out: Path, cfg: QuantConfig) -> ModelCard:
     logger.info("{}: keeping {} of {} nodes in high precision", card.name, len(keep), len(nodes))
     with tempfile.TemporaryDirectory() as tmp:
         named, quantised = Path(tmp) / "named.onnx", Path(tmp) / "quantised.onnx"
-        onnx.save(model, named)
+        external = save_onnx(model, named)
         if cfg.engine == "ort":
-            _ort(named, quantised, card, data, keep, cfg)
+            _ort(named, quantised, card, data, keep, cfg, external)
         else:
-            _modelopt(named, quantised, card, data, keep, cfg)
+            _modelopt(named, quantised, card, data, keep, cfg, external)
         result = onnx.load(quantised)
     settings = {
         "engine": cfg.engine,
@@ -72,7 +72,7 @@ def quantise(source: str | Path, out: Path, cfg: QuantConfig) -> ModelCard:
     return write_variant(
         card,
         out,
-        lambda path: onnx.save(result, path),
+        lambda path: save_onnx(result, path),
         precision=cfg.precision,
         version=f"{card.version}+{cfg.precision}",
         **{
@@ -92,6 +92,7 @@ def _ort(
     data: NDArray[np.float32],
     keep: list[str],
     cfg: QuantConfig,
+    external: bool,
 ) -> None:
     q = require("onnxruntime.quantization", extra("onnx"))
 
@@ -111,6 +112,7 @@ def _ort(
         activation_type=q.QuantType.QInt8,
         weight_type=q.QuantType.QInt8,
         per_channel=True,
+        use_external_data_format=external,
         nodes_to_exclude=keep,
         calibrate_method=getattr(q.CalibrationMethod, ORT_METHODS[cfg.method]),
         extra_options={
@@ -128,6 +130,7 @@ def _modelopt(
     data: NDArray[np.float32],
     keep: list[str],
     cfg: QuantConfig,
+    external: bool,
 ) -> None:
     """Run ModelOpt in a fresh process: it monkey-patches ONNX Runtime's calibrators for
     the rest of the process it runs in, which breaks later ONNX Runtime quantisation."""
@@ -144,11 +147,19 @@ def _modelopt(
             keep,
             cfg.precision,
             MODELOPT_METHODS[cfg.method],
+            external,
         ).result()
 
 
 def _modelopt_job(
-    source: str, out: str, tiles: str, input_name: str, keep: list[str], mode: str, method: str
+    source: str,
+    out: str,
+    tiles: str,
+    input_name: str,
+    keep: list[str],
+    mode: str,
+    method: str,
+    external: bool,
 ) -> None:
     from modelopt.onnx.quantization import quantize
 
@@ -160,4 +171,5 @@ def _modelopt_job(
         nodes_to_exclude=[f"^{name}$" for name in keep],
         high_precision_dtype="fp16",
         output_path=out,
+        use_external_data_format=external,
     )

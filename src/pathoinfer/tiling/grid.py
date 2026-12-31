@@ -31,8 +31,10 @@ dropped tiles hold no tissue (at the default ``min_tissue_fraction`` of 0).
 import math
 from dataclasses import dataclass, field, replace
 from pathlib import Path
+from typing import Literal
 
 import numpy as np
+from loguru import logger
 from numpy.typing import NDArray
 
 from patchology import (
@@ -40,10 +42,13 @@ from patchology import (
     ColorConfig,
     SlideMask,
     SlideReader,
+    Stains,
     TilingConfig,
     TilingPipeline,
     TissueConfig,
+    load_stains,
 )
+from patchology.color import REFERENCE_STAINS, macenko_normalize
 from patchology.reader.base import LEVEL_DOWNSAMPLE_TOLERANCE
 from patchology.tiling import tile_fractions
 from patchology.tissue.mask import MaskSource
@@ -100,6 +105,7 @@ class SlideGrid:
     n_cols: int
     tiles: tuple[TileSpec, ...]
     tissue_mask: SlideMask = field(repr=False)
+    stains: tuple[Stains, Stains] | None = None  # the slide's own, and the target's
 
     def spec(self, row: int, col: int) -> TileSpec:
         """The tile at ``(row, col)``, kept or not."""
@@ -144,6 +150,9 @@ def build_grid(
     tissue: TissueConfig = TissueConfig(),
     artifacts: ArtifactConfig = ArtifactConfig(),
     icc: bool = True,
+    stain_normalization: Literal["macenko"] | None = None,
+    stain_target: str | Path | None = None,
+    stain_sample_tiles: int = 64,
     tissue_mask: MaskSource | None = None,
 ) -> SlideGrid:
     """Grid of ``tile_size`` px tiles at ``mpp`` with ``overlap`` px (model space) between
@@ -151,11 +160,14 @@ def build_grid(
 
     Tissue comes from patchology: detected on the thumbnail's stored pixels (never ICC
     calibrated) or ``tissue_mask``, minus pen marks and blur as ``artifacts`` says.
-    ``icc`` applies to the tiles :func:`read_tile` reads.
+    ``icc`` applies to the tiles :func:`read_tile` reads, and so does
+    ``stain_normalization``, from the slide's stains (estimated here, from
+    ``stain_sample_tiles`` kept tiles) to ``stain_target`` (None: patchology's reference).
 
     Raises:
         SlideResolutionError: the slide has no mpp in its metadata and no ``mpp_override``.
-        ValueError: invalid geometry, or patchology rejects the slide.
+        ValueError: invalid geometry, patchology rejects the slide, or its tiles hold too
+            little stain to estimate.
     """
     if tile_size <= 0 or mpp <= 0:
         raise ValueError(f"tile_size and mpp must be positive, got {tile_size}, {mpp}")
@@ -209,15 +221,33 @@ def build_grid(
         tissue_mask=clean,
     )
     tiles = tuple(grid.spec(int(r), int(c)) for r, c in zip(rows[keep], cols[keep], strict=True))
-    return replace(grid, tiles=tiles)
+    grid = replace(grid, tiles=tiles)
+    if stain_normalization is None or not tiles:
+        return grid
+    target = REFERENCE_STAINS if stain_target is None else load_stains(stain_target)
+    return replace(grid, stains=(_slide_stains(slide, grid, stain_sample_tiles), target))
+
+
+def _slide_stains(slide: SlideReader, grid: SlideGrid, count: int) -> Stains:
+    """The slide's stains, from ``count`` tiles spread evenly over ``grid``'s, as patchology
+    estimates them when tiling for training."""
+    count = min(count, len(grid.tiles))
+    picks = np.linspace(0, len(grid.tiles) - 1, count).round().astype(int)
+    try:
+        stains = Stains.estimate(np.stack([read_tile(slide, grid, grid.tiles[i]) for i in picks]))
+    except ValueError as e:
+        raise ValueError(f"{slide.path}: cannot estimate stains: {e}") from e
+    logger.info("{}: macenko stains from {} tiles: {}", slide.path.name, count, stains.to_dict())
+    return stains
 
 
 def read_tile(slide: SlideReader, grid: SlideGrid, spec: TileSpec) -> NDArray[np.uint8]:
-    """``(tile_size, tile_size, 3)`` RGB uint8 at the model's mpp, ICC calibrated when the
-    grid was built with ``icc``."""
+    """``(tile_size, tile_size, 3)`` RGB uint8 at the model's mpp, ICC calibrated, then
+    stain normalised, when the grid was built with them."""
     size = (grid.tile_size, grid.tile_size)
     tile: NDArray[np.uint8] = slide.read_region_scaled((spec.x, spec.y), grid.downsample, size)
-    return slide.apply_icc(tile) if grid.icc else tile
+    tile = slide.apply_icc(tile) if grid.icc else tile
+    return tile if grid.stains is None else macenko_normalize(tile, *grid.stains)
 
 
 def _count(length: float, tile_size: int, stride: int) -> int:

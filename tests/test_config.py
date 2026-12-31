@@ -1,18 +1,22 @@
+import json
 from pathlib import Path
 
 import polars as pl
 import pytest
 from pydantic import ValidationError
 
+from patchology.color import REFERENCE_STAINS
 from pathoinfer.config import RunConfig, load_config
 
 EXAMPLES = Path(__file__).parents[1] / "examples"
 BASE = {"task": "detection", "model": "m.onnx", "slides": "s.svs"}
 
 
-@pytest.mark.parametrize("task", ["segmentation", "detection", "classification"])
+@pytest.mark.parametrize(
+    "task", ["segmentation", "detection", "classification", "instance", "promptable_segmentation"]
+)
 def test_example_config_loads(task: str) -> None:
-    cfg = load_config(EXAMPLES / f"{task}.yaml")
+    cfg = load_config(EXAMPLES / f"{task.removesuffix('_segmentation')}.yaml")
     assert cfg.task == task
     assert cfg.tiling.icc
 
@@ -72,3 +76,23 @@ def test_settings_hash_tracks_what_changes_outputs() -> None:
     threshold = RunConfig.model_validate(BASE | {"instance": {"threshold": 0.6}})
     assert threshold.settings_hash("{}") != base.settings_hash("{}")
     assert base.settings_hash('{"version": "2"}') != base.settings_hash("{}")
+
+
+def test_settings_hash_tracks_the_target_stains_not_their_path(tmp_path: Path) -> None:
+    def with_tiling(**tiling: object) -> str:
+        return RunConfig.model_validate(BASE | {"tiling": tiling}).settings_hash("{}")
+
+    target = tmp_path / "stains.json"
+    target.write_text(json.dumps(REFERENCE_STAINS.to_dict()))
+    off = with_tiling()
+    assert with_tiling(stain_sample_tiles=8, stain_target=target) == off  # unused when off
+    first = with_tiling(stain_normalization="macenko", stain_target=target)
+    assert first != off
+    changed = REFERENCE_STAINS.to_dict() | {"max_concentrations": [1.0, 1.0]}
+    target.write_text(json.dumps(changed))
+    assert with_tiling(stain_normalization="macenko", stain_target=target) != first
+
+
+def test_stain_target_must_exist() -> None:
+    with pytest.raises(ValidationError, match="stain_target"):
+        RunConfig.model_validate(BASE | {"tiling": {"stain_target": "missing.json"}})

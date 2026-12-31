@@ -79,7 +79,8 @@ keep_ends: true               # also keep the first and last Conv/MatMul/Gemm
 ```
 
 Calibration tiles are read through patchology at the card's tile size and mpp (tissue
-tiles, chosen at random with `seed`) and preprocessed exactly as at inference. List
+tiles, chosen at random with `seed`) and preprocessed exactly as at inference, but without
+`tiling.stain_normalization`, which neither calibration nor parity applies. List
 slides that cover your scanners, stains and tissue types. The calibration-set hash
 identifies exactly which tiles were read.
 

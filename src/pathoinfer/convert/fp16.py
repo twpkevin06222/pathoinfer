@@ -7,7 +7,7 @@ so preprocessing and stitchers see the same dtypes as before; without it the car
 
 Models over 2 GB keep their weights in a file beside the graph. Protobuf cannot hold
 them in memory as one message, so shapes are inferred from the file
-(``infer_shapes_path``) and an FP16 model over ``EXTERNAL_BYTES`` is saved with its
+(``infer_shapes_path``) and an FP16 model over ``common.EXTERNAL_BYTES`` is saved with its
 weights in ``<file>.data``.
 
 Weights above FP16's range would be clipped to 65504 by the converter, silently: HoVer-Net's
@@ -26,11 +26,10 @@ import numpy as np
 
 from pathoinfer._extras import extra, require
 from pathoinfer._logging import log_call
-from pathoinfer.convert.common import write_variant
+from pathoinfer.convert.common import save_onnx, write_variant
 from pathoinfer.registry.loader import load_model
 from pathoinfer.registry.model_card import ModelCard
 
-EXTERNAL_BYTES = 2**30  # well under protobuf's 2 GB message limit
 FP16_MAX = float(np.finfo(np.float16).max)
 
 
@@ -62,24 +61,10 @@ def to_fp16(
     model = float16.convert_float_to_float16(
         model, keep_io_types=keep_io_types, op_block_list=blocked, disable_shape_infer=True
     )
-    external = sum(len(t.raw_data) for t in model.graph.initializer) > EXTERNAL_BYTES
-
-    def save(path: Path) -> None:
-        if external:
-            onnx.save(
-                model,
-                path,
-                save_as_external_data=True,
-                location=path.name + ".data",
-                size_threshold=0,
-            )
-        else:
-            onnx.save(model, path)
-
     updates: dict[str, object] = {"precision": "fp16", "version": card.version + version_suffix}
     if not keep_io_types:
         updates["input.dtype"] = "float16"
-    return write_variant(card, out, save, **updates)
+    return write_variant(card, out, lambda path: save_onnx(model, path, 0), **updates)
 
 
 def fit_batchnorms(model: Any) -> None:

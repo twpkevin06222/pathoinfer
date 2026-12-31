@@ -70,6 +70,9 @@ def main() -> None:
             tissue=cfg.tiling.tissue,
             artifacts=cfg.tiling.artifacts,
             icc=cfg.tiling.icc and card.input.icc,
+            stain_normalization=cfg.tiling.stain_normalization,
+            stain_target=cfg.tiling.stain_target,
+            stain_sample_tiles=cfg.tiling.stain_sample_tiles,
         )
     grid_s = time.perf_counter() - start
     total = len(grid.tiles)

@@ -19,6 +19,28 @@ from pathoinfer.registry.model_card import ModelCard, parse_card
 from pathoinfer.tiling.grid import build_grid, read_tile
 
 CARD_FILE = "model_card.json"
+EXTERNAL_BYTES = 2**30  # well under protobuf's 2 GB message limit
+
+
+def save_onnx(model: Any, path: Path, size_threshold: int = 1024) -> bool:
+    """Save ``model``; a large one keeps its weights of at least ``size_threshold`` bytes
+    in ``<file>.data``. Smaller ones stay in the graph, where shape inference reads them.
+    Returns whether the weights went to that file."""
+    import onnx
+
+    # Measured first: onnx.save moves the weights out of ``model`` as it writes them.
+    external = sum(len(t.raw_data) for t in model.graph.initializer) > EXTERNAL_BYTES
+    if external:
+        onnx.save(
+            model,
+            path,
+            save_as_external_data=True,
+            location=path.name + ".data",
+            size_threshold=size_threshold,
+        )
+    else:
+        onnx.save(model, path)
+    return external
 
 
 def write_variant(

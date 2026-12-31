@@ -10,9 +10,9 @@ from pathlib import Path
 from typing import Literal, NamedTuple
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, FilePath, model_validator
 
-from patchology import ArtifactConfig, Backend, TissueConfig
+from patchology import ArtifactConfig, Backend, TissueConfig, load_stains
 from pathoinfer.registry.model_card import Byte, SegmentationCard, TileTask
 
 
@@ -27,6 +27,11 @@ class TilingConfig(_Strict):
     the card's ``recommended_overlap``. A tile is kept when its tissue fraction is above 0
     and at least ``min_tissue_fraction``. There is deliberately no slide mpp override: a
     slide without a resolution in its metadata is refused, never inferred on.
+
+    ``stain_normalization`` (H&E only) re-renders each tile, after ICC, from the slide's own
+    stains, estimated from ``stain_sample_tiles`` tiles, to ``stain_target``: an image, or a
+    ``.json`` from ``patchology.utilities.estimate_stains`` (None: patchology's reference
+    stains). Model cards do not record it: set what the model trained with.
     """
 
     backend: Backend = "openslide"
@@ -35,6 +40,9 @@ class TilingConfig(_Strict):
     min_tissue_fraction: float = Field(0.0, ge=0, le=1)
     tissue: TissueConfig = TissueConfig()
     artifacts: ArtifactConfig = ArtifactConfig()
+    stain_normalization: Literal["macenko"] | None = None
+    stain_target: FilePath | None = None
+    stain_sample_tiles: int = Field(64, gt=0)
 
 
 class RuntimeConfig(_Strict):
@@ -259,6 +267,12 @@ class RunConfig(_Strict):
                 "promptable": {"workers"} if promptable else True,
             },
         )
+        tiling = self.tiling
+        if tiling.stain_normalization is None:  # so runs without it keep their hash
+            for key in ("stain_normalization", "stain_target", "stain_sample_tiles"):
+                del settings["tiling"][key]
+        elif tiling.stain_target is not None:  # the stains, not the path: the file can change
+            settings["tiling"]["stain_target"] = load_stains(tiling.stain_target).to_dict()
         blob = json.dumps({"settings": settings, "card": json.loads(card_json)}, sort_keys=True)
         return hashlib.sha256(blob.encode()).hexdigest()[:16]
 

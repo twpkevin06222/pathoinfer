@@ -38,6 +38,9 @@ if __name__ == "__main__":  # required: workers re-import the main script
 | `mpp_override` | `None` | Level-0 mpp for slides that do not report one. Without it such slides raise `SlideResolutionError`. Pass it only when you know the value. |
 | `tissue`, `artifacts` | patchology defaults | patchology's `TissueConfig` and `ArtifactConfig` (detection method, pen and blur removal) |
 | `icc` | `True` | ICC profile to sRGB for every tile; tissue is always detected on the stored pixels |
+| `stain_normalization` | `None` | `"macenko"` (H&E only) re-renders every tile, after ICC, from the slide's own stains to the target's |
+| `stain_target` | `None` | What to normalise to: an image, or a `.json` from `patchology.utilities.estimate_stains`; `None` is patchology's reference |
+| `stain_sample_tiles` | `64` | Kept tiles, spread over the slide, its own stains are estimated from |
 | `tissue_mask` | `None` | A custom mask instead of detection (any patchology `MaskSource`) |
 
 ## Coordinates and reading

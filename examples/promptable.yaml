@@ -13,6 +13,12 @@ resume: true                      # skip slides finished with the same settings
 tiling:
   backend: openslide
   icc: true
+  stain_normalization: null       # or macenko (H&E only): set what the model trained with
+                                  # (pathotrain's data.color); the model card does not say
+  # stain_target: stains.json     # macenko target: an image, or a .json from
+                                  # patchology.utilities.estimate_stains; default: the
+                                  # classic reference stains
+  stain_sample_tiles: 64          # tiles per slide its own stains are estimated from
   overlap: null                   # objects up to about the overlap are reported exactly once
   min_tissue_fraction: 0.0
   tissue: {method: triangle}

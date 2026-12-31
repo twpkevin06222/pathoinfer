@@ -75,7 +75,7 @@ def test_fp16_keeps_external_weights_beside_the_graph(
     from beside the graph and, still large in FP16, writes them the same way."""
     import shutil
 
-    from pathoinfer.convert import fp16
+    from pathoinfer.convert import common, fp16
     from pathoinfer.runtime.local.onnx import OnnxRuntime
 
     source = tmp_path / "big"
@@ -87,7 +87,7 @@ def test_fp16_keeps_external_weights_beside_the_graph(
         location="model.onnx.data",
         size_threshold=0,
     )
-    monkeypatch.setattr(fp16, "EXTERNAL_BYTES", 0)  # the tiny model counts as large
+    monkeypatch.setattr(common, "EXTERNAL_BYTES", 0)  # the tiny model counts as large
     card = fp16.to_fp16(source, tmp_path / "fp16")
     assert (tmp_path / "fp16" / "model.onnx.data").is_file()
     side = card.input.tile_size
