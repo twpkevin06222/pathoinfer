@@ -7,6 +7,11 @@ config or output formats; the entry says so.
 
 ## [Unreleased]
 
+## [0.2.3] - 2026-12-31
+
+Stain normalisation, and `convert ptq` for models over 2 GB. Existing configs work
+unchanged and finished slides are not run again.
+
 ### Added
 
 - `tiling.stain_normalization: macenko`, with `stain_target` and `stain_sample_tiles`, for
@@ -351,7 +356,8 @@ folder to GeoJSON, Parquet and TIFF.
 - Model conversion (FP16, INT8/FP8, TensorRT plans): v0.2.
 - Serving and remote runtimes (Triton, vLLM): v0.3 and later.
 
-[Unreleased]: https://github.com/twpkevin06222/pathoinfer/compare/v0.2.2...HEAD
+[Unreleased]: https://github.com/twpkevin06222/pathoinfer/compare/v0.2.3...HEAD
+[0.2.3]: https://github.com/twpkevin06222/pathoinfer/releases/tag/v0.2.3
 [0.2.2]: https://github.com/twpkevin06222/pathoinfer/releases/tag/v0.2.2
 [0.2.1]: https://github.com/twpkevin06222/pathoinfer/releases/tag/v0.2.1
 [0.2.0]: https://github.com/twpkevin06222/pathoinfer/releases/tag/v0.2.0
