@@ -1,6 +1,6 @@
 [project]
 name = "pathoinfer"
-version = "0.2.3"
+version = "0.2.4"
 description = "Whole slide image inference for pathotrain models, built on patchology."
 readme = "README.md"
 license = "Apache-2.0"

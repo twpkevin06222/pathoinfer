@@ -7,6 +7,11 @@ config or output formats; the entry says so.
 
 ## [Unreleased]
 
+## [0.2.4] - 2027-01-01
+
+A benchmark of the formats a model can run in. Existing configs work unchanged and finished
+slides are not run again.
+
 ### Added
 
 - `python -m pathoinfer.benchmark MODEL_DIR --slides ...` compares the formats a model can
@@ -363,7 +368,8 @@ folder to GeoJSON, Parquet and TIFF.
 - Model conversion (FP16, INT8/FP8, TensorRT plans): v0.2.
 - Serving and remote runtimes (Triton, vLLM): v0.3 and later.
 
-[Unreleased]: https://github.com/twpkevin06222/pathoinfer/compare/v0.2.3...HEAD
+[Unreleased]: https://github.com/twpkevin06222/pathoinfer/compare/v0.2.4...HEAD
+[0.2.4]: https://github.com/twpkevin06222/pathoinfer/releases/tag/v0.2.4
 [0.2.3]: https://github.com/twpkevin06222/pathoinfer/releases/tag/v0.2.3
 [0.2.2]: https://github.com/twpkevin06222/pathoinfer/releases/tag/v0.2.2
 [0.2.1]: https://github.com/twpkevin06222/pathoinfer/releases/tag/v0.2.1
