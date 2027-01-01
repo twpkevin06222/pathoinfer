@@ -11,6 +11,10 @@ Each script's docstring has the details; `--help` lists every option.
 | `bench_read.py` | How fast are tiles read, per number of reader processes? |
 | `bench_infer.py` | How fast does a model run, per runtime and precision? |
 
+To compare the formats one model can run in (FP32, FP16, FP8; ONNX and TensorRT), use
+`python -m pathoinfer.benchmark`, which is part of the package: see
+[convert/README.md](../src/pathoinfer/convert/README.md#compare-formats-benchmarkpy).
+
 Scripts that start reader processes must be run as files, not piped through stdin: the
 readers start from a fresh interpreter (`forkserver`) that re-imports the script.
 
