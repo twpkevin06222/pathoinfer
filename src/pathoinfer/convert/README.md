@@ -165,6 +165,51 @@ of the slide amplifies a few flipped pixels into a large Dice drop: on a random 
 network with 0.5% tumour pixels, INT8 logits within 5.5% of FP32, with 99.7% of pixels
 agreeing, still gave a Dice of 0.67.
 
+## Compare formats (`benchmark.py`)
+
+Which format is fastest, and what does it cost in accuracy? This measures one tile model in
+all six: ONNX and TensorRT, each in FP32, FP16 and FP8.
+
+```bash
+python -m pathoinfer.benchmark models/tumour-seg --slides "val/*.svs" \
+    --calibration-slides "train/*.svs" --dry-run    # shows the plan; drop it to run
+```
+
+`models/tumour-seg` is the FP32 ONNX folder, the baseline. Its variants are recognised by
+their cards in `--models` (default: the folder it is in) and used as they are. Missing ones
+are converted into that folder and kept:
+
+| Format | Folder | Made from |
+|---|---|---|
+| `onnx_fp16` | `<name>_fp16` | the FP32 model |
+| `trt` | `<name>_trt` | the FP32 model |
+| `trt_fp16` | `<name>_fp16_trt` | `onnx_fp16` |
+| `onnx_fp8` | `<name>_fp8` | the FP32 model, calibrated on 128 tiles of `--calibration-slides` |
+| `trt_fp8` | `<name>_fp8_trt` | `onnx_fp8` |
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--exclude` | none | Formats to leave out, e.g. `--exclude trt onnx_fp8` |
+| `--batch-size` | `32` | Tiles per batch |
+| `--batches`, `--warmup` | `120`, `20` | Batches per run, and how many of them are left out of the speed |
+| `--repeats` | `3` | Runs per format, each in a new process |
+| `--device` | `auto` | `cpu` measures the FP32 and FP16 ONNX models only |
+| `--out` | `benchmark.csv` | Results as CSV; an existing file is never overwritten |
+
+The log ends with a table: tiles per second, latency, the extra time of the warmup batches,
+load time, memory, size, and the worst class of each parity metric against the baseline.
+
+- This is the model alone. Reading, stitching and writing add to it in a run, so the gain
+  there is smaller.
+- Calibrate FP8 on other slides than `--slides`, or its accuracy looks better than it is.
+  Without `--calibration-slides` a missing FP8 model is skipped. For other settings, run
+  `convert ptq` yourself first.
+- Accuracy uses the parity gate's defaults and is a comparison, not the gate: run
+  `convert parity` on the format you choose.
+- After retraining, delete the old variants. They are told apart by the card's version and
+  `training_run_id`; if the card has no run id, give each training its own version.
+- A format that fails is reported and the others still finish (exit code 1).
+
 ## Vision-language models (`vlm.py`, `vlm_parity.py`)
 
 For Qwen3-VL and SmolVLM fine-tuned with TRL + PEFT. pathoinfer never imports vllm: it

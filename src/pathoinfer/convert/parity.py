@@ -24,7 +24,7 @@ import hashlib
 import json
 import os
 import shutil
-from collections.abc import Collection, Iterator
+from collections.abc import Collection, Iterable, Iterator
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -127,22 +127,34 @@ def compare(
 ) -> tuple[dict[str, dict[str, float]], int]:
     """Per-class metrics of ``candidate`` against ``reference`` on ``sets``, and the
     number of tiles."""
-    pooled: dict[str, Any] = {}
-    tiles = 0
+    ref, cand = (stitched(card, runtime, sets, cfg) for runtime in (reference, candidate))
+    return score(card, ref, cand, cfg), sum(len(images) for _, images in sets)
+
+
+def stitched(
+    card: ModelCard, runtime: Runtime, sets: list[Window], cfg: ParityConfig
+) -> Iterator[StitchResult]:
+    """``runtime``'s stitched result on each of ``sets``."""
+    batch = runtime.batch_size if hasattr(runtime, "batch_size") else 16
     for grid, images in sets:
-        results = []
-        for runtime in (reference, candidate):
-            stitcher = _stitcher(card, grid, cfg)
-            batch = runtime.batch_size if hasattr(runtime, "batch_size") else 16
-            for start in range(0, len(images), batch):
-                specs = list(grid.tiles[start : start + batch])
-                stitcher.add(
-                    specs, runtime.predict(torch.from_numpy(images[start : start + batch]))
-                )
-            results.append(stitcher.finalize())
-        _accumulate(card, pooled, results[0], results[1], cfg.iou)
-        tiles += len(images)
-    return _finish(card, pooled, set(cfg.classification.thresholds)), tiles
+        stitcher = _stitcher(card, grid, cfg)
+        for start in range(0, len(images), batch):
+            specs = list(grid.tiles[start : start + batch])
+            stitcher.add(specs, runtime.predict(torch.from_numpy(images[start : start + batch])))
+        yield stitcher.finalize()
+
+
+def score(
+    card: ModelCard,
+    reference: Iterable[StitchResult],
+    candidate: Iterable[StitchResult],
+    cfg: ParityConfig,
+) -> dict[str, dict[str, float]]:
+    """``compare``'s metrics from both models' ``stitched`` results on the same windows."""
+    pooled: dict[str, Any] = {}
+    for ref, cand in zip(reference, candidate, strict=True):
+        _accumulate(card, pooled, ref, cand, cfg.iou)
+    return _finish(card, pooled, set(cfg.classification.thresholds))
 
 
 def check(reference: str | Path, candidate: str | Path, cfg: ParityConfig) -> ParityReport:
