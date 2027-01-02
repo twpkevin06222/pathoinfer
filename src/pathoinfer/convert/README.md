@@ -177,6 +177,9 @@ all six: ONNX and TensorRT, each in FP32, FP16 and FP8.
 ```bash
 python -m pathoinfer.benchmark models/tumour-seg --slides "val/*.svs" \
     --calibration-slides "train/*.svs" --dry-run    # shows the plan; drop it to run
+
+# also run the whole slides in every format, with a `pathoinfer run` config's settings
+python -m pathoinfer.benchmark models/tumour-seg --slides "val/*.svs" --config run.yaml
 ```
 
 `models/tumour-seg` is the FP32 ONNX folder, the baseline. Its variants are recognised by
@@ -194,17 +197,32 @@ are converted into that folder and kept:
 | Option | Default | Meaning |
 |---|---|---|
 | `--exclude` | none | Formats to leave out, e.g. `--exclude trt onnx_fp8` |
+| `--keep-fp32` | none | Op types to keep in FP32 when making a missing FP16 model, as for `convert fp16` |
 | `--batch-size` | `32` | Tiles per batch |
 | `--batches`, `--warmup` | `120`, `20` | Batches per run, and how many of them are left out of the speed |
 | `--repeats` | `3` | Runs per format, each in a new process |
+| `--config` | none | A `pathoinfer run` config: also run the whole slides in every format with its settings |
+| `--slide-repeats` | `1` | Whole-slide runs per format, each in a new process |
 | `--device` | `auto` | `cpu` measures the FP32 and FP16 ONNX models only |
 | `--out` | `benchmark.csv` | Results as CSV; an existing file is never overwritten |
 
 The log ends with a table: tiles per second, latency, the extra time of the warmup batches,
-load time, memory, size, and the worst class of each parity metric against the baseline.
+load time, memory, size, and the worst class of each parity metric against the baseline. The
+last line is the benchmark's own time per stage (convert, read tiles, measure, accuracy,
+whole slides); each conversion and measurement also logs its time as it finishes.
 
-- This is the model alone. Reading, stitching and writing add to it in a run, so the gain
-  there is smaller.
+- The first table is the model alone. Reading, stitching and writing add to it in a run, so
+  the gain there is smaller, most of all on slides with few tiles. `--config run.yaml` adds a
+  second table that shows it: seconds per slide, the speedup over whole slides (and of the
+  slides that gained least and most), and each stage's seconds and share.
+- `--config` takes everything from the file but the model, slides, device, batch size, `resume`
+  and output folder (outputs are written to the system's temporary folder and deleted), and
+  ONNX Runtime's TensorRT provider is off, so `onnx` formats stay ONNX Runtime on CUDA. It
+  changes only the second table, not the tiles or accuracy of the first. Model loading is not
+  in the slide times.
+- Stages overlap in a run: `read` and `stitch wait` are time the model spent waiting for
+  them. `scripts/perf_report.py` times each stage on its own.
+- One whole-slide run per format is noisy: use `--slide-repeats 3` before trusting small gains.
 - Calibrate FP8 on other slides than `--slides`, or its accuracy looks better than it is.
   Without `--calibration-slides` a missing FP8 model is skipped. For other settings, run
   `convert ptq` yourself first.

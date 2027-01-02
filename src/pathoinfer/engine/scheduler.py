@@ -43,6 +43,13 @@ class Timings:
         finally:
             self.seconds[name] = self.seconds.get(name, 0.0) + time.perf_counter() - start
 
+    def summary(self, wall: float) -> str:
+        """Each stage's seconds and share of ``wall``, longest first."""
+        stages = sorted(self.seconds.items(), key=lambda kv: -kv[1])
+        return " | ".join(
+            f"{k.replace('_', ' ')} {v:.1f} s ({100 * v / max(wall, 1e-9):.0f}%)" for k, v in stages
+        )
+
 
 def peak_memory_mb() -> dict[str, float]:
     """Peak resident memory of this process and, on CUDA, peak GPU memory allocated by

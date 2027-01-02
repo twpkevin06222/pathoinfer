@@ -142,10 +142,6 @@ def finished_summary(
     """A slide's run for people: time per stage (share of the wall time), the main
     process's CPU (average cores in use) and peak memory. Reader processes are not
     measured."""
-    stages = sorted(timings.seconds.items(), key=lambda kv: -kv[1])
-    time_line = " | ".join(
-        f"{k.replace('_', ' ')} {v:.1f} s ({100 * v / max(wall, 1e-9):.0f}%)" for k, v in stages
-    )
     cores = cpu / max(wall, 1e-9)
 
     def gb(mb: float) -> str:
@@ -164,7 +160,7 @@ def finished_summary(
     return (
         f"finished {name} in {wall:.1f} s: {tiles} tiles at {tiles_per_s:.0f} tiles/s, "
         f"{objects} objects\n"
-        f"  time    {time_line}\n"
+        f"  time    {timings.summary(wall)}\n"
         f"  CPU     {cores:.1f} cores on average ({cpu:.0f} s; readers not counted)\n"
         f"  memory  {memory}{gpu}"
     )

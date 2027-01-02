@@ -7,8 +7,16 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 
-from pathoinfer.benchmark import FORMATS, find_variants, main, make_plan, run_benchmark
+from pathoinfer.benchmark import (
+    FORMATS,
+    _slide_rows,
+    find_variants,
+    main,
+    make_plan,
+    run_benchmark,
+)
 from pathoinfer.registry.loader import load_model
 from tests.tiling.conftest import write_pyramid
 
@@ -73,7 +81,7 @@ def test_plan_refuses_a_folder_from_another_training(source: Path) -> None:
 
 
 def test_cpu_benchmark_converts_measures_and_writes_csv(
-    source: Path, slides: list[Path], tmp_path: Path
+    source: Path, slides: list[Path], tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
     out = tmp_path / "results" / "benchmark.csv"
     args = [str(source), "--slides", str(slides[0]), "--device", "cpu", "--out", str(out)]
@@ -81,6 +89,11 @@ def test_cpu_benchmark_converts_measures_and_writes_csv(
     assert main([*args, "--dry-run"]) == 0
     assert not out.exists() and not (source.parent / "seg_fp16").exists()
     assert main(args) == 0
+    assert "converting onnx_fp16 took" in caplog.text
+    finished = next(m for m in reversed(caplog.messages) if m.startswith("benchmark finished in"))
+    assert all(
+        f"{stage} " in finished for stage in ("convert", "read tiles", "measure", "accuracy")
+    )
     with out.open() as f:
         rows = {r["format"]: r for r in csv.DictReader(f)}
     assert list(rows) == ["onnx", "onnx_fp16"]
@@ -97,6 +110,62 @@ def test_a_broken_variant_does_not_stop_the_others(source: Path, slides: list[Pa
         source, str(slides[0]), batches=2, warmup=0, repeats=1, device="cpu"
     )
     assert [r["format"] for r in rows] == ["onnx"] and failed == ["onnx_fp16"]
+
+
+def run_yaml(path: Path, **sections: Any) -> Path:
+    data = {"task": "segmentation", "model": "unused", "slides": "unused"}
+    path.write_text(yaml.safe_dump(data | {"loader": {"num_workers": 1}} | sections))
+    return path
+
+
+def test_whole_slides_are_timed_by_stage(
+    source: Path, slides: list[Path], tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    kept = tmp_path / "outputs"
+    config = run_yaml(tmp_path / "run.yaml", outputs={"dir": str(kept)})
+    rows, failed = run_benchmark(
+        source,
+        [str(p) for p in slides],
+        batches=2,
+        warmup=0,
+        repeats=1,
+        config=config,
+        slide_repeats=2,
+        device="cpu",
+    )
+    assert not failed and [r["format"] for r in rows] == ["onnx", "onnx_fp16"]
+    assert not kept.exists()  # the config's own output folder is never written
+    for r in rows:
+        assert r["slides"] == 2 and r["tiles_per_slide"] > 0
+        assert r["slide_speedup_min"] <= r["slide_speedup"] <= r["slide_speedup_max"]
+        stages = [r[f"slide_{k}_s"] for k in ("grid", "start", "read", "infer", "write")]
+        assert 0 < sum(stages) <= r["slide_s"] + 0.01
+    assert rows[0]["slide_speedup"] == 1
+    assert "| format | slides | tiles/slide |" in caplog.text
+
+
+def test_slide_times_are_medians_over_repeats_then_means_over_slides() -> None:
+    def rows(*walls: float) -> list[dict[str, Any]]:
+        return [{"tiles": 10, "wall": w, "infer": w / 2} for w in walls]
+
+    out = _slide_rows({"onnx": [rows(4, 8)], "trt": [rows(4, 2), rows(4, 2), rows(90, 90)]})
+    assert out["trt"]["slide_s"] == 3 and out["trt"]["slide_infer_s"] == 1.5
+    assert out["trt"]["slide_speedup"] == 2
+    assert (out["trt"]["slide_speedup_min"], out["trt"]["slide_speedup_max"]) == (1, 4)
+    assert _slide_rows({"trt": [rows(1)]})["trt"]["slide_speedup"] is None  # no baseline
+
+
+@pytest.mark.parametrize(
+    ("sections", "match"),
+    [({"task": "detection"}, "detection"), ({"runtime": {"triton_url": "t:8001"}}, "triton_url")],
+)
+def test_unusable_run_configs_are_refused_before_any_work(
+    source: Path, slides: list[Path], tmp_path: Path, sections: dict[str, Any], match: str
+) -> None:
+    config = run_yaml(tmp_path / "run.yaml", **sections)
+    with pytest.raises(ValueError, match=match):
+        run_benchmark(source, str(slides[0]), config=config, device="cpu")
+    assert not (source.parent / "seg_fp16").exists()
 
 
 @pytest.mark.gpu

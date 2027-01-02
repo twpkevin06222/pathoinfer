@@ -18,6 +18,11 @@ finished slides are not run again. If you ran an FP16 model that returned NaN, s
 - `tiling.stain_normalization: none` turns off what the card asks for. `null`, the default,
   now follows the card. A run that overrides the card's setting logs a warning.
 - `python -m pathoinfer.benchmark --keep-fp32 OP ...`, for the FP16 models it makes.
+- The benchmark logs how long each conversion, measurement and the accuracy comparison took,
+  and ends with its total time per stage.
+- `python -m pathoinfer.benchmark --config run.yaml` also runs the whole slides in every format
+  and adds a table of seconds per slide, speedup and time per stage. A faster model often
+  saves little there.
 
 ### Fixed
 
