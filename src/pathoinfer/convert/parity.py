@@ -39,7 +39,7 @@ from numpy.typing import NDArray
 from patchology import open_slide
 from pathoinfer._extras import extra, require
 from pathoinfer._logging import log_call
-from pathoinfer.config import ParityConfig, RuntimeConfig, expand_slides
+from pathoinfer.config import ParityConfig, RuntimeConfig, TilingConfig, expand_slides
 from pathoinfer.convert.common import CARD_FILE
 from pathoinfer.registry.loader import load_model
 from pathoinfer.registry.model_card import (
@@ -94,9 +94,8 @@ def windows(card: ModelCard, cfg: ParityConfig) -> Iterator[Window]:
     overlap = round(card.recommended_overlap * card.input.tile_size)
     for path in expand_slides(cfg.slides):
         with open_slide(path, cfg.backend) as slide:
-            grid = build_grid(
-                slide, card.input.tile_size, card.input.mpp, overlap, icc=card.input.icc
-            )
+            color = TilingConfig().color_options(card.input)
+            grid = build_grid(slide, card.input.tile_size, card.input.mpp, overlap, **color)
             if not grid.tiles:
                 logger.warning("{}: no tissue tiles; skipped", path.name)
                 continue

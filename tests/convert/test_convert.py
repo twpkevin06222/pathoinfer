@@ -10,6 +10,7 @@ import pytest
 import shapely
 import torch
 
+from patchology.color import REFERENCE_STAINS
 from pathoinfer.cli import main
 from pathoinfer.config import CalibrationConfig, ParityConfig, QuantConfig
 from pathoinfer.convert import parity
@@ -17,6 +18,7 @@ from pathoinfer.convert.common import calibration_tiles, match_nodes, write_vari
 from pathoinfer.convert.fp16 import to_fp16
 from pathoinfer.convert.parity import auc, gate
 from pathoinfer.registry.loader import load_model
+from pathoinfer.registry.model_card import StainNormalization
 
 onnx = pytest.importorskip("onnx")
 FIXTURES = Path(__file__).parents[1] / "fixtures"
@@ -54,6 +56,19 @@ def test_calibration_hash_tracks_icc(slide: Path) -> None:
     _, with_icc = calibration_tiles(card, [slide], 4)
     assert calibration_tiles(card, [slide], 4)[1] == with_icc
     assert calibration_tiles(no_icc, [slide], 4)[1] != with_icc
+
+
+def test_calibration_and_parity_apply_the_cards_stain_normalization(slide: Path) -> None:
+    card, _ = load_model(FIXTURES / "tiny_seg")
+    target = REFERENCE_STAINS.to_dict()
+    stain = StainNormalization.model_validate({"method": "macenko", "target": target})
+    spec = card.input.model_copy(update={"stain_normalization": stain})
+    stained = card.model_copy(update={"input": spec})
+    plain_tiles, plain_hash = calibration_tiles(card, [slide], 4)
+    tiles, tiles_hash = calibration_tiles(stained, [slide], 4)
+    assert tiles_hash != plain_hash and not np.array_equal(tiles, plain_tiles)
+    grid, _ = next(parity.windows(stained, parity_config(slide)))
+    assert grid.stains is not None and grid.stains[1].to_dict() == target
 
 
 def test_fp16_conversion_records_its_parent(tmp_path: Path) -> None:

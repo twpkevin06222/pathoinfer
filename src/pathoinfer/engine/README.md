@@ -53,8 +53,10 @@ open_slide -> build_grid --> DataLoader readers --> runtime.predict --> StitchTh
    card's tile size and mpp, with the config's overlap (default: the card's
    `recommended_overlap`). ICC conversion is on when both the config and the card ask for
    it; a config that turns it off for a card that asks for it logs a warning.
-   `tiling.stain_normalization: macenko` then normalises H&E stains; the card does not
-   record it, so set what the model trained with. A slide without a resolution raises
+   H&E stains are then normalised as the card's `input.stain_normalization` says;
+   `tiling.stain_normalization` replaces that (`macenko`) or turns it off (`none`), with a
+   warning. Cards without the field may come from models trained with it: set `macenko`
+   for those. A slide without a resolution raises
    `SlideResolutionError`.
 2. **Stream** (`scheduler.stream`). Three stages, each bounded so memory stays flat
    whatever their relative speed: reader processes fill the DataLoader prefetch queue

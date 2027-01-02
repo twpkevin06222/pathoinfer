@@ -7,6 +7,17 @@ config or output formats; the entry says so.
 
 ## [Unreleased]
 
+Model cards can record stain normalisation. Existing cards and configs work unchanged and
+finished slides are not run again.
+
+### Added
+
+- ModelCard: optional `input.stain_normalization` (method, target stains, sample tiles) for
+  tile models; the schema stays version 1. Runs, `convert ptq` calibration and
+  `convert parity` apply it. Older pathoinfer versions refuse cards that have it.
+- `tiling.stain_normalization: none` turns off what the card asks for. `null`, the default,
+  now follows the card. A run that overrides the card's setting logs a warning.
+
 ## [0.2.4] - 2027-01-01
 
 A benchmark of the formats a model can run in. Existing configs work unchanged and finished

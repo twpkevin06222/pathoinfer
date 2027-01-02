@@ -5,6 +5,7 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
+from patchology.color import REFERENCE_STAINS
 from pathoinfer.registry.model_card import SegmentationCard, class_colors, parse_card
 
 
@@ -114,3 +115,23 @@ def test_only_promptable_cards_use_hf() -> None:
     )
     with pytest.raises(ValidationError, match="framework hf is for"):
         parse_card(data | {"framework": "hf", "file": "model.safetensors"})
+
+
+STAIN = {"method": "macenko", "target": REFERENCE_STAINS.to_dict()}
+
+
+def test_stain_normalization_round_trips_and_is_left_out_when_unset() -> None:
+    plain = card()
+    # Not even as null: older releases refuse the key, and settings hashes would change.
+    assert "stain_normalization" not in parse_card(plain).model_dump(mode="json")["input"]
+    stained = parse_card(plain | {"input": plain["input"] | {"stain_normalization": STAIN}})
+    assert parse_card(json.loads(stained.model_dump_json())) == stained
+    assert stained.input.stain_normalization is not None
+    assert stained.input.stain_normalization.sample_tiles == 64
+
+
+def test_malformed_target_stains_are_rejected() -> None:
+    bad = STAIN | {"target": {"matrix": [[1.0, 0.0]], "max_concentrations": [1.0, 1.0]}}
+    data = card()
+    with pytest.raises(ValidationError, match="matrix"):
+        parse_card(data | {"input": data["input"] | {"stain_normalization": bad}})

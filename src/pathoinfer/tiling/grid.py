@@ -151,7 +151,7 @@ def build_grid(
     artifacts: ArtifactConfig = ArtifactConfig(),
     icc: bool = True,
     stain_normalization: Literal["macenko"] | None = None,
-    stain_target: str | Path | None = None,
+    stain_target: Stains | str | Path | None = None,
     stain_sample_tiles: int = 64,
     tissue_mask: MaskSource | None = None,
 ) -> SlideGrid:

@@ -15,6 +15,7 @@ from loguru import logger
 from numpy.typing import NDArray
 
 from patchology import open_slide
+from pathoinfer.config import TilingConfig
 from pathoinfer.registry.model_card import ModelCard, parse_card
 from pathoinfer.tiling.grid import build_grid, read_tile
 
@@ -78,16 +79,17 @@ def calibration_tiles(
 ) -> tuple[NDArray[np.uint8], str]:
     """``n_tiles`` uint8 NHWC tiles at the card's tile size and mpp, spread evenly over
     ``slides`` (tissue tiles only, chosen at random with ``seed``), and a hash of exactly
-    which tiles were read (slide ids, positions, tiling, ICC)."""
+    which tiles were read (slide ids, positions, tiling, colour)."""
     if not slides:
         raise ValueError("no calibration slides")
     rng = np.random.default_rng(seed)
     per_slide = np.full(len(slides), n_tiles // len(slides))
     per_slide[: n_tiles % len(slides)] += 1
     tiles, keys = [], []
+    color = TilingConfig().color_options(card.input)
     for path, count in zip(slides, per_slide, strict=True):
         with open_slide(path, backend) as slide:  # type: ignore[arg-type]
-            grid = build_grid(slide, card.input.tile_size, card.input.mpp, icc=card.input.icc)
+            grid = build_grid(slide, card.input.tile_size, card.input.mpp, **color)
             if not grid.tiles:
                 logger.warning("{}: no tissue tiles; skipped for calibration", path.name)
                 continue
@@ -98,14 +100,15 @@ def calibration_tiles(
                 keys.append((grid.slide_id, spec.x, spec.y))
     if not tiles:
         raise ValueError("no tissue tiles in the calibration slides")
-    blob = json.dumps(
-        {
-            "tiles": keys,
-            "tile_size": card.input.tile_size,
-            "mpp": card.input.mpp,
-            "icc": card.input.icc,
-        }
-    ).encode()
+    read = {
+        "tiles": keys,
+        "tile_size": card.input.tile_size,
+        "mpp": card.input.mpp,
+        "icc": card.input.icc,
+    }
+    if card.input.stain_normalization:  # only then, so other models' hashes stay as before
+        read["stain_normalization"] = card.input.stain_normalization.model_dump()
+    blob = json.dumps(read).encode()
     logger.info("calibration: {} tiles from {} slides", len(tiles), len(slides))
     return np.stack(tiles), hashlib.sha256(blob).hexdigest()[:16]
 
