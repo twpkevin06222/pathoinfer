@@ -7,8 +7,11 @@ config or output formats; the entry says so.
 
 ## [Unreleased]
 
-Model cards can record stain normalisation. Existing cards and configs work unchanged and
-finished slides are not run again. If you ran an FP16 model that returned NaN, see Fixed.
+## [0.2.5] - 2027-01-02
+
+Stain normalisation in model cards, models that return NaN are refused, and the benchmark
+compares whole slides. Existing cards and configs work unchanged and finished slides are not
+run again. If you ran an FP16 model that returned NaN, see Fixed.
 
 ### Added
 
@@ -397,7 +400,8 @@ folder to GeoJSON, Parquet and TIFF.
 - Model conversion (FP16, INT8/FP8, TensorRT plans): v0.2.
 - Serving and remote runtimes (Triton, vLLM): v0.3 and later.
 
-[Unreleased]: https://github.com/twpkevin06222/pathoinfer/compare/v0.2.4...HEAD
+[Unreleased]: https://github.com/twpkevin06222/pathoinfer/compare/v0.2.5...HEAD
+[0.2.5]: https://github.com/twpkevin06222/pathoinfer/releases/tag/v0.2.5
 [0.2.4]: https://github.com/twpkevin06222/pathoinfer/releases/tag/v0.2.4
 [0.2.3]: https://github.com/twpkevin06222/pathoinfer/releases/tag/v0.2.3
 [0.2.2]: https://github.com/twpkevin06222/pathoinfer/releases/tag/v0.2.2
