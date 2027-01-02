@@ -36,6 +36,9 @@ run again. If you ran an FP16 model that returned NaN, see Fixed.
 - `run` wrote an empty result when the model returned NaN. The slide now fails, and the
   batch goes on. Slides an overflowing model already finished count as done, also after
   converting it again into the same folder: run them once with `resume: false`.
+- Segmentation slides could fail with "CoverageUnion cannot process incorrectly noded inputs"
+  when regions were joined across bands. More rarely a region was joined wrongly without an
+  error, e.g. one output pixel too large. To redo finished slides, run with `resume: false`.
 - `convert parity` could pass a model that returned NaN when the reference found nothing on
   the parity tiles. It now stops with an error.
 

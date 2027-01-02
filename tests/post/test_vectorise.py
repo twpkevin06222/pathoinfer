@@ -65,6 +65,39 @@ def test_band_seams_merge_by_the_same_connectivity(connectivity: int, expected: 
     assert len(merge(top + bottom, connectivity)) == expected  # type: ignore[arg-type]
 
 
+@pytest.mark.parametrize(
+    ("rows", "band"),
+    [
+        (  # the union raised "CoverageUnion cannot process incorrectly noded inputs"
+            [
+                "####.......############.##",
+                "####......#############..#",
+                "###...#...#############..#",
+                "##########################",
+                "#############.######..####",
+                "######.###.#..######..####",
+            ],
+            4,
+        ),
+        (  # the union was one pixel too large, without an error
+            [".#################.###", "#.######.###.###.#####", "######################"],
+            1,
+        ),
+    ],
+)
+def test_band_seams_merge_exactly_along_long_edges(rows: list[str], band: int) -> None:
+    mask = np.array([[c == "#" for c in row] for row in rows])
+    values = np.ones(mask.shape, np.float32)
+    pieces = [
+        piece
+        for top in range(0, len(mask), band)
+        for piece in regions(mask[top : top + band], values[top : top + band], 1, top)
+    ]
+    merged = merge(pieces)
+    assert shapely.union_all([p.geometry for p in merged]).equals(pixels(mask))
+    assert sum(p.geometry.area for p in merged) == mask.sum()
+
+
 def test_band_offset_moves_rows() -> None:
     mask = np.zeros((4, 4), bool)
     mask[1, 2] = True
