@@ -20,7 +20,8 @@ out-of-range weight feeding an FP16 op raises, naming it.
 Values computed inside the graph can overflow too. ONNX Runtime's CUDA ReduceMean sums in
 FP16, so averaging a 256 x 256 feature map gives NaN even where the mean fits (EfficientNet's
 squeeze-and-excite): ReduceMean stays FP32. For the rest, the new model runs one noise tile
-before it is kept, and NaN or infinite outputs raise.
+before it is kept, and NaN or infinite outputs raise. Only a GPU shows an overflow: on a
+CPU, ONNX Runtime computes FP16 ops in FP32, so the check warns there.
 """
 
 import tempfile
@@ -100,6 +101,8 @@ def check_outputs(card: ModelCard, path: Path) -> None:
             x = np.repeat(x, spec.shape[0], axis=0)
         names = list(card.output.tensor_names())
         arrays = session.run(names, {card.input.name: x})
+        if "CUDAExecutionProvider" not in session.get_providers():
+            logger.warning("FP16 overflow not checked: it only shows on a GPU, and none was used")
     except Exception as error:  # noqa: BLE001  some FP16 graphs run only on a GPU
         logger.warning("FP16 outputs not checked, ONNX Runtime cannot run it here: {}", error)
         return

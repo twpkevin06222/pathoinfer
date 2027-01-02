@@ -8,7 +8,7 @@ config or output formats; the entry says so.
 ## [Unreleased]
 
 Model cards can record stain normalisation. Existing cards and configs work unchanged and
-finished slides are not run again.
+finished slides are not run again. If you ran an FP16 model that returned NaN, see Fixed.
 
 ### Added
 
@@ -23,9 +23,13 @@ finished slides are not run again.
 
 - `convert fp16` made models whose every output was NaN when they average large feature maps
   (EfficientNet encoders): ONNX Runtime sums in FP16. ReduceMean now stays FP32, and a
-  converted model that returns NaN or infinity on a test tile is refused.
+  converted model that returns NaN or infinity on a test tile is refused (needs a GPU; without
+  one the conversion warns that overflow was not checked).
 - `run` wrote an empty result when the model returned NaN. The slide now fails, and the
-  batch goes on.
+  batch goes on. Slides an overflowing model already finished count as done, also after
+  converting it again into the same folder: run them once with `resume: false`.
+- `convert parity` could pass a model that returned NaN when the reference found nothing on
+  the parity tiles. It now stops with an error.
 
 ## [0.2.4] - 2027-01-01
 

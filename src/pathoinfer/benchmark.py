@@ -7,8 +7,8 @@
 looked up by their cards in ``--models`` (default: the folder ``MODEL_DIR`` is in), and the
 missing ones are converted into it first, kept for next time: ``<name>_fp16``, ``_trt``,
 ``_fp16_trt``, ``_fp8`` and ``_fp8_trt``. FP8 is calibrated on ``--calibration-slides``;
-without them a missing FP8 model is skipped. ``--keep-fp32`` is ``convert fp16``'s. For other settings convert it yourself
-(``pathoinfer convert``): an existing variant is used as it is.
+without them a missing FP8 model is skipped. ``--keep-fp32`` is ``convert fp16``'s. For other
+settings convert it yourself (``pathoinfer convert``): an existing variant is used as it is.
 
 This measures the model alone (preprocessing and the copy to the GPU included), on tissue
 tiles of ``--slides``, not a whole run: reading, stitching and writing add to that

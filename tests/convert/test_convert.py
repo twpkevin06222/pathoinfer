@@ -19,6 +19,7 @@ from pathoinfer.convert.fp16 import to_fp16
 from pathoinfer.convert.parity import auc, gate
 from pathoinfer.registry.loader import load_model
 from pathoinfer.registry.model_card import StainNormalization
+from pathoinfer.runtime.factory import make_runtime
 
 onnx = pytest.importorskip("onnx")
 FIXTURES = Path(__file__).parents[1] / "fixtures"
@@ -174,6 +175,7 @@ def with_nodes(out: Path, nodes: list[Any], **weights: Any) -> Path:
     return out
 
 
+@pytest.mark.gpu  # a CPU computes FP16 ops in FP32, which does not overflow
 def test_fp16_refuses_a_model_that_overflows_inside(tmp_path: Path) -> None:
     node = onnx.helper.make_node
     nodes = [node("Abs", ["raw"], ["a"]), node("Add", ["a", "one"], ["b"])]
@@ -248,6 +250,22 @@ def test_broken_conversion_fails_and_names_classes_and_layers(
     assert report.worst_layers[0][0] == "logits" and report.worst_layers[0][1] > 1
     assert not (tmp_path / "final").exists()
     assert "FAIL" in report.summary()
+
+
+def test_parity_refuses_nan_outputs(slide: Path) -> None:
+    """NaN stitches to an empty slide, which equals a reference that found nothing."""
+    card, folder = load_model(str(TINY))
+    cfg = parity_config(slide)
+    runtime = make_runtime(card, folder, cfg.candidate)
+
+    class Nan:
+        batch_size = runtime.batch_size
+
+        def predict(self, batch: torch.Tensor) -> dict[str, torch.Tensor]:
+            return {k: torch.full_like(v, torch.nan) for k, v in runtime.predict(batch).items()}
+
+    with pytest.raises(ValueError, match="NaN or infinite values in logits"):
+        list(parity.stitched(card, Nan(), list(parity.windows(card, cfg)), cfg))  # type: ignore[arg-type]
 
 
 def test_layer_errors_are_the_same_in_bounded_groups(

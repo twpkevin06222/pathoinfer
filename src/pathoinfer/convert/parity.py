@@ -52,7 +52,7 @@ from pathoinfer.registry.model_card import (
     parse_any_card,
     parse_card,
 )
-from pathoinfer.runtime.base import Runtime, preprocess, resolve_device
+from pathoinfer.runtime.base import Runtime, check_finite, preprocess, resolve_device
 from pathoinfer.runtime.factory import make_runtime
 from pathoinfer.stitch.base import Stitcher, StitchResult
 from pathoinfer.stitch.detection import DetectionStitcher
@@ -133,13 +133,16 @@ def compare(
 def stitched(
     card: ModelCard, runtime: Runtime, sets: list[Window], cfg: ParityConfig
 ) -> Iterator[StitchResult]:
-    """``runtime``'s stitched result on each of ``sets``."""
+    """``runtime``'s stitched result on each of ``sets``. Raises ValueError on NaN or
+    infinite outputs."""
     batch = runtime.batch_size if hasattr(runtime, "batch_size") else 16
     for grid, images in sets:
         stitcher = _stitcher(card, grid, cfg)
         for start in range(0, len(images), batch):
             specs = list(grid.tiles[start : start + batch])
-            stitcher.add(specs, runtime.predict(torch.from_numpy(images[start : start + batch])))
+            outputs = runtime.predict(torch.from_numpy(images[start : start + batch]))
+            check_finite(outputs)  # NaN stitches to "nothing found", which can match
+            stitcher.add(specs, outputs)
         yield stitcher.finalize()
 
 
