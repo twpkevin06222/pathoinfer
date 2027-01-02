@@ -39,7 +39,7 @@ from numpy.typing import NDArray
 from patchology import open_slide
 from pathoinfer._extras import extra, require
 from pathoinfer._logging import log_call
-from pathoinfer.config import ParityConfig, RuntimeConfig, expand_slides
+from pathoinfer.config import ParityConfig, RuntimeConfig, TilingConfig, expand_slides
 from pathoinfer.convert.common import CARD_FILE
 from pathoinfer.registry.loader import load_model
 from pathoinfer.registry.model_card import (
@@ -52,7 +52,7 @@ from pathoinfer.registry.model_card import (
     parse_any_card,
     parse_card,
 )
-from pathoinfer.runtime.base import Runtime, preprocess, resolve_device
+from pathoinfer.runtime.base import Runtime, check_finite, preprocess, resolve_device
 from pathoinfer.runtime.factory import make_runtime
 from pathoinfer.stitch.base import Stitcher, StitchResult
 from pathoinfer.stitch.detection import DetectionStitcher
@@ -94,9 +94,8 @@ def windows(card: ModelCard, cfg: ParityConfig) -> Iterator[Window]:
     overlap = round(card.recommended_overlap * card.input.tile_size)
     for path in expand_slides(cfg.slides):
         with open_slide(path, cfg.backend) as slide:
-            grid = build_grid(
-                slide, card.input.tile_size, card.input.mpp, overlap, icc=card.input.icc
-            )
+            color = TilingConfig().color_options(card.input)
+            grid = build_grid(slide, card.input.tile_size, card.input.mpp, overlap, **color)
             if not grid.tiles:
                 logger.warning("{}: no tissue tiles; skipped", path.name)
                 continue
@@ -134,13 +133,16 @@ def compare(
 def stitched(
     card: ModelCard, runtime: Runtime, sets: list[Window], cfg: ParityConfig
 ) -> Iterator[StitchResult]:
-    """``runtime``'s stitched result on each of ``sets``."""
+    """``runtime``'s stitched result on each of ``sets``. Raises ValueError on NaN or
+    infinite outputs."""
     batch = runtime.batch_size if hasattr(runtime, "batch_size") else 16
     for grid, images in sets:
         stitcher = _stitcher(card, grid, cfg)
         for start in range(0, len(images), batch):
             specs = list(grid.tiles[start : start + batch])
-            stitcher.add(specs, runtime.predict(torch.from_numpy(images[start : start + batch])))
+            outputs = runtime.predict(torch.from_numpy(images[start : start + batch]))
+            check_finite(outputs)  # NaN stitches to "nothing found", which can match
+            stitcher.add(specs, outputs)
         yield stitcher.finalize()
 
 

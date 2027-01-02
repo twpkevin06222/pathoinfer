@@ -235,10 +235,13 @@ def merge(pieces: list[Piece], connectivity: Connectivity = 8) -> list[Piece]:
 def _join(geometries: list[Any]) -> Any:
     """Union of non-overlapping pieces on pixel edges. Splitting edges at every pixel makes
     shared edges match vertex for vertex, so the fast coverage union applies; collinear
-    points are dropped after."""
+    points are dropped after. ``segmentize`` computes the split points, off by a rounding
+    error on many edges of 22 px and longer; unrounded, those edges do not match, and the
+    union raises or, with no error, comes out wrong."""
     if len(geometries) == 1:
         return geometries[0]
-    union = shapely.coverage_union_all(shapely.segmentize(np.array(geometries), 1.0))
+    split = shapely.transform(shapely.segmentize(np.array(geometries), 1.0), np.round)
+    union = shapely.coverage_union_all(split)
     return shapely.simplify(union, 0, preserve_topology=False)  # topology-safe at 0; far faster
 
 
@@ -339,6 +342,7 @@ def shape_borders(geometries: NDArray[Any], simplify_px: float, rounds: int) -> 
     # on one 58k-hole stroma region of a real slide at 2 mpp; its rings take 0.1 s.
     rings = shapely.segmentize(rings, 1.0)
     coords, ring_of = shapely.get_coordinates(rings, return_index=True)
+    coords = np.round(coords)  # split points are off by a rounding error: see _join
     _, vertex = np.unique(coords, axis=0, return_inverse=True)
     vertex = vertex.ravel()
     same_ring = ring_of[:-1] == ring_of[1:]

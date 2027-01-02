@@ -59,6 +59,24 @@ class Normalisation(_Strict):
     scale: float = Field(1 / 255, gt=0)
 
 
+class StainTarget(_Strict):
+    """H&E stains, as patchology's ``Stains.to_dict`` writes them."""
+
+    matrix: tuple[tuple[float, float], tuple[float, float], tuple[float, float]] = Field(
+        description="Optical density of R, G, B (rows) for hematoxylin and eosin (columns)."
+    )
+    max_concentrations: tuple[Positive, Positive]
+
+
+class StainNormalization(_Strict):
+    """The stain normalisation of the training tiles (H&E only), applied after ICC: from the
+    slide's own stains, estimated from ``sample_tiles`` tiles, to ``target``."""
+
+    method: Literal["macenko"]
+    target: StainTarget
+    sample_tiles: int = Field(64, gt=0)
+
+
 class InputSpec(_Strict):
     """The tile the model takes: ``tile_size`` px square, read at ``mpp``."""
 
@@ -70,6 +88,8 @@ class InputSpec(_Strict):
     dtype: Literal["float32", "float16", "uint8"] = "float32"
     normalisation: Normalisation
     icc: bool = Field(True, description="Convert the slide's ICC profile to sRGB first.")
+    # Left out when None: older releases refuse the key, and settings hashes stay as before.
+    stain_normalization: StainNormalization | None = Field(None, exclude_if=lambda v: v is None)
 
 
 class SegmentationOutput(_Strict):

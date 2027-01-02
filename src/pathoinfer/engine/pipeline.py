@@ -98,6 +98,13 @@ def load(cfg: RunConfig) -> Model:
             "its results may be worse",
             card.name,
         )
+    if card.input.stain_normalization and cfg.tiling.stain_normalization:
+        logger.warning(
+            "tiling.stain_normalization is {}, which replaces the stain normalisation {} trained "
+            "with (its card's input.stain_normalization); leave it null to follow the card",
+            cfg.tiling.stain_normalization,
+            card.name,
+        )
     runtime = make_runtime(card, model_dir, cfg.runtime, cfg.promptable)
     runtime.warmup()
     autocast = card.framework == "torch" and not cfg.runtime.triton_url and cfg.runtime.autocast
@@ -135,10 +142,6 @@ def finished_summary(
     """A slide's run for people: time per stage (share of the wall time), the main
     process's CPU (average cores in use) and peak memory. Reader processes are not
     measured."""
-    stages = sorted(timings.seconds.items(), key=lambda kv: -kv[1])
-    time_line = " | ".join(
-        f"{k.replace('_', ' ')} {v:.1f} s ({100 * v / max(wall, 1e-9):.0f}%)" for k, v in stages
-    )
     cores = cpu / max(wall, 1e-9)
 
     def gb(mb: float) -> str:
@@ -157,7 +160,7 @@ def finished_summary(
     return (
         f"finished {name} in {wall:.1f} s: {tiles} tiles at {tiles_per_s:.0f} tiles/s, "
         f"{objects} objects\n"
-        f"  time    {time_line}\n"
+        f"  time    {timings.summary(wall)}\n"
         f"  CPU     {cores:.1f} cores on average ({cpu:.0f} s; readers not counted)\n"
         f"  memory  {memory}{gpu}"
     )
@@ -200,10 +203,7 @@ def run_slide(
             min_tissue_fraction=cfg.tiling.min_tissue_fraction,
             tissue=cfg.tiling.tissue,
             artifacts=cfg.tiling.artifacts,
-            icc=cfg.tiling.icc and card.input.icc,
-            stain_normalization=cfg.tiling.stain_normalization,
-            stain_target=cfg.tiling.stain_target,
-            stain_sample_tiles=cfg.tiling.stain_sample_tiles,
+            **cfg.tiling.color_options(card.input),
         )
     logger.debug(
         "{}: {} tiles in a {} x {} grid", path.name, len(grid.tiles), grid.n_rows, grid.n_cols

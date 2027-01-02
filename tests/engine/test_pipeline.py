@@ -18,6 +18,7 @@ import torch
 import yaml
 
 from patchology import open_slide
+from patchology.color import REFERENCE_STAINS
 from pathoinfer.cli import main
 from pathoinfer.config import RunConfig
 from pathoinfer.engine.pipeline import load, run_batch, run_slide
@@ -256,6 +257,33 @@ def test_an_error_mid_slide_stops_the_reader_processes(tmp_path: Path, slides: P
     assert not (tmp_path / "out" / "slide_name-01.done.json").exists()
 
 
+class Overflowing(Exploding):
+    """A runtime whose third batch has one NaN, as an FP16 model that overflows."""
+
+    def predict(self, batch: torch.Tensor) -> dict[str, torch.Tensor]:
+        self.calls += 1
+        out: dict[str, torch.Tensor] = self.inner.predict(batch)
+        if self.calls == 3:
+            out["logits"] = out["logits"].clone()
+            out["logits"][0, 0, 0, 0] = torch.nan
+        return out
+
+
+def test_nan_outputs_fail_the_slide(tmp_path: Path, slides: Path) -> None:
+    cfg = config(tmp_path, slides, "segmentation")
+    loaded = load(cfg)
+    broken = type(loaded)(
+        loaded.card,
+        loaded.model_dir,
+        Overflowing(loaded.runtime),
+        loaded.settings_hash,
+        loaded.precision,
+    )  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="NaN or infinite values in logits"):
+        run_slide(cfg, slides / "slide_name-01.tiff", broken)
+    assert not list((tmp_path / "out").glob("slide_name-01.*"))
+
+
 def test_turning_off_icc_warns_only_when_the_card_wants_it(
     tmp_path: Path, slides: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -268,6 +296,29 @@ def test_turning_off_icc_warns_only_when_the_card_wants_it(
     assert "tiling.icc" not in caplog.text
     load(config(tmp_path / "off", slides, "segmentation", tiling={"icc": False}))
     assert "tiling.icc is false" in caplog.text
+
+
+def test_runs_apply_the_cards_stain_normalization(
+    tmp_path: Path, slides: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    def run(name: str, **tiling: Any) -> None:
+        cfg = config(tmp_path / name, slides, "segmentation", tiling=tiling)
+        path = Path(cfg.model) / "model_card.json"
+        card = json.loads(path.read_text())
+        card["input"]["stain_normalization"] = {
+            "method": "macenko",
+            "target": REFERENCE_STAINS.to_dict(),
+        }
+        path.write_text(json.dumps(card))
+        run_slide(cfg, slides / "slide_name-01.tiff")
+
+    run("card")
+    assert "macenko stains from" in caplog.text
+    assert "tiling.stain_normalization is" not in caplog.text
+    caplog.clear()
+    run("off", stain_normalization="none")
+    assert "macenko stains from" not in caplog.text
+    assert "tiling.stain_normalization is none" in caplog.text
 
 
 def test_reader_processes_give_the_same_result(tmp_path: Path, slides: Path) -> None:

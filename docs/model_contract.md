@@ -50,6 +50,10 @@ task.
 | `input.normalisation.std` | 3 floats > 0 | required | Per channel, after scaling |
 | `input.normalisation.scale` | float > 0 | `1/255` | Applied first: `(pixel * scale - mean) / std` |
 | `input.icc` | bool | `true` | Convert the slide's ICC profile to sRGB before inference, as the training tiles were. Set it: a card without it loads as `true` with a warning |
+| `input.stain_normalization` | object or null | null | H&E stain normalisation of the training tiles, applied after ICC. Omit it when there was none: pathoinfer 0.2.4 and older refuse a card that has the key |
+| `input.stain_normalization.method` | `macenko` | required | Normalisation method |
+| `input.stain_normalization.target` | `{matrix, max_concentrations}` | required | Stains normalised to, as patchology's `Stains.to_dict()` gives them: a 3 x 2 optical density matrix (R, G, B by hematoxylin, eosin) and 2 floats > 0 |
+| `input.stain_normalization.sample_tiles` | int > 0 | `64` | Tiles per slide its own stains are estimated from |
 | `classes[]` | `{id, name, color}` | required, at least one | `id` is the output channel (segmentation, classification) or label (detection). Ids are `0 .. n-1` in order; names are unique; `color` is `[r, g, b]` in 0-255 |
 | `recommended_overlap` | float in `[0, 1)` | required | Tile overlap used when the run config leaves `patchology.tile_overlap` null |
 | `provenance.training_run_id` | str or null | null | Training run that produced the weights |

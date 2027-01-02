@@ -19,7 +19,7 @@ from typing import Self
 import torch
 from torch.utils.data import DataLoader
 
-from pathoinfer.runtime.base import Runtime
+from pathoinfer.runtime.base import Runtime, check_finite
 from pathoinfer.stitch.base import StitchResult, StitchThread
 from pathoinfer.tiling.dataset import Item
 
@@ -42,6 +42,13 @@ class Timings:
             yield
         finally:
             self.seconds[name] = self.seconds.get(name, 0.0) + time.perf_counter() - start
+
+    def summary(self, wall: float) -> str:
+        """Each stage's seconds and share of ``wall``, longest first."""
+        stages = sorted(self.seconds.items(), key=lambda kv: -kv[1])
+        return " | ".join(
+            f"{k.replace('_', ' ')} {v:.1f} s ({100 * v / max(wall, 1e-9):.0f}%)" for k, v in stages
+        )
 
 
 def peak_memory_mb() -> dict[str, float]:
@@ -132,7 +139,7 @@ def stream(
     on_progress: Progress | None = None,
 ) -> tuple[StitchResult, int]:
     """Run every batch of ``loader`` through ``runtime`` into ``thread``; returns the
-    stitched result and the number of tiles."""
+    stitched result and the number of tiles. Raises ValueError on NaN or infinite outputs."""
     with timings.stage("start"):  # starts the reader processes
         batches = iter(loader)
     total = len(loader.dataset.grid.tiles)  # type: ignore[attr-defined]  # TileDataset
@@ -146,6 +153,7 @@ def stream(
             images, specs = batch
             with timings.stage("infer"):
                 outputs = runtime.predict(images)
+                check_finite(outputs)
             with timings.stage("stitch_wait"):
                 thread.put(specs, outputs)
             tiles += len(specs)

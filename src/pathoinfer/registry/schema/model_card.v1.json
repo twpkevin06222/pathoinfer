@@ -405,6 +405,17 @@
           "description": "Convert the slide's ICC profile to sRGB first.",
           "title": "Icc",
           "type": "boolean"
+        },
+        "stain_normalization": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StainNormalization"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [
@@ -1041,6 +1052,108 @@
         "n_classes"
       ],
       "title": "SegmentationOutput",
+      "type": "object"
+    },
+    "StainNormalization": {
+      "additionalProperties": false,
+      "description": "The stain normalisation of the training tiles (H&E only), applied after ICC: from the\nslide's own stains, estimated from ``sample_tiles`` tiles, to ``target``.",
+      "properties": {
+        "method": {
+          "const": "macenko",
+          "title": "Method",
+          "type": "string"
+        },
+        "target": {
+          "$ref": "#/$defs/StainTarget"
+        },
+        "sample_tiles": {
+          "default": 64,
+          "exclusiveMinimum": 0,
+          "title": "Sample Tiles",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "method",
+        "target"
+      ],
+      "title": "StainNormalization",
+      "type": "object"
+    },
+    "StainTarget": {
+      "additionalProperties": false,
+      "description": "H&E stains, as patchology's ``Stains.to_dict`` writes them.",
+      "properties": {
+        "matrix": {
+          "description": "Optical density of R, G, B (rows) for hematoxylin and eosin (columns).",
+          "maxItems": 3,
+          "minItems": 3,
+          "prefixItems": [
+            {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            }
+          ],
+          "title": "Matrix",
+          "type": "array"
+        },
+        "max_concentrations": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            }
+          ],
+          "title": "Max Concentrations",
+          "type": "array"
+        }
+      },
+      "required": [
+        "matrix",
+        "max_concentrations"
+      ],
+      "title": "StainTarget",
       "type": "object"
     },
     "VqaCard": {

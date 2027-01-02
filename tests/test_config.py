@@ -6,7 +6,8 @@ import pytest
 from pydantic import ValidationError
 
 from patchology.color import REFERENCE_STAINS
-from pathoinfer.config import RunConfig, load_config
+from pathoinfer.config import RunConfig, TilingConfig, load_config
+from pathoinfer.registry.model_card import InputSpec
 
 EXAMPLES = Path(__file__).parents[1] / "examples"
 BASE = {"task": "detection", "model": "m.onnx", "slides": "s.svs"}
@@ -91,6 +92,22 @@ def test_settings_hash_tracks_the_target_stains_not_their_path(tmp_path: Path) -
     changed = REFERENCE_STAINS.to_dict() | {"max_concentrations": [1.0, 1.0]}
     target.write_text(json.dumps(changed))
     assert with_tiling(stain_normalization="macenko", stain_target=target) != first
+
+
+def test_stain_normalization_follows_the_card_unless_set() -> None:
+    card = json.loads((Path(__file__).parent / "fixtures/tiny_seg/model_card.json").read_text())
+    plain = InputSpec.model_validate(card["input"])
+    target = REFERENCE_STAINS.to_dict() | {"max_concentrations": [1.5, 1.0]}
+    stain = {"method": "macenko", "target": target, "sample_tiles": 8}
+    stained = InputSpec.model_validate(card["input"] | {"stain_normalization": stain})
+
+    followed = TilingConfig().color_options(stained)
+    assert followed["stain_target"].to_dict() == target
+    assert followed["stain_sample_tiles"] == 8 and followed["icc"]
+    assert TilingConfig().color_options(plain) == {"icc": True}
+    assert TilingConfig(stain_normalization="none").color_options(stained) == {"icc": True}
+    override = TilingConfig(stain_normalization="macenko").color_options(stained)
+    assert override["stain_target"] is None and override["stain_sample_tiles"] == 64
 
 
 def test_stain_target_must_exist() -> None:

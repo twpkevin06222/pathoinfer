@@ -7,6 +7,41 @@ config or output formats; the entry says so.
 
 ## [Unreleased]
 
+## [0.2.5] - 2027-01-02
+
+Stain normalisation in model cards, models that return NaN are refused, and the benchmark
+compares whole slides. Existing cards and configs work unchanged and finished slides are not
+run again. If you ran an FP16 model that returned NaN, see Fixed.
+
+### Added
+
+- ModelCard: optional `input.stain_normalization` (method, target stains, sample tiles) for
+  tile models; the schema stays version 1. Runs, `convert ptq` calibration and
+  `convert parity` apply it. Older pathoinfer versions refuse cards that have it.
+- `tiling.stain_normalization: none` turns off what the card asks for. `null`, the default,
+  now follows the card. A run that overrides the card's setting logs a warning.
+- `python -m pathoinfer.benchmark --keep-fp32 OP ...`, for the FP16 models it makes.
+- The benchmark logs how long each conversion, measurement and the accuracy comparison took,
+  and ends with its total time per stage.
+- `python -m pathoinfer.benchmark --config run.yaml` also runs the whole slides in every format
+  and adds a table of seconds per slide, speedup and time per stage. A faster model often
+  saves little there.
+
+### Fixed
+
+- `convert fp16` made models whose every output was NaN when they average large feature maps
+  (EfficientNet encoders): ONNX Runtime sums in FP16. ReduceMean now stays FP32, and a
+  converted model that returns NaN or infinity on a test tile is refused (needs a GPU; without
+  one the conversion warns that overflow was not checked).
+- `run` wrote an empty result when the model returned NaN. The slide now fails, and the
+  batch goes on. Slides an overflowing model already finished count as done, also after
+  converting it again into the same folder: run them once with `resume: false`.
+- Segmentation slides could fail with "CoverageUnion cannot process incorrectly noded inputs"
+  when regions were joined across bands. More rarely a region was joined wrongly without an
+  error, e.g. one output pixel too large. To redo finished slides, run with `resume: false`.
+- `convert parity` could pass a model that returned NaN when the reference found nothing on
+  the parity tiles. It now stops with an error.
+
 ## [0.2.4] - 2027-01-01
 
 A benchmark of the formats a model can run in. Existing configs work unchanged and finished
@@ -368,7 +403,8 @@ folder to GeoJSON, Parquet and TIFF.
 - Model conversion (FP16, INT8/FP8, TensorRT plans): v0.2.
 - Serving and remote runtimes (Triton, vLLM): v0.3 and later.
 
-[Unreleased]: https://github.com/twpkevin06222/pathoinfer/compare/v0.2.4...HEAD
+[Unreleased]: https://github.com/twpkevin06222/pathoinfer/compare/v0.2.5...HEAD
+[0.2.5]: https://github.com/twpkevin06222/pathoinfer/releases/tag/v0.2.5
 [0.2.4]: https://github.com/twpkevin06222/pathoinfer/releases/tag/v0.2.4
 [0.2.3]: https://github.com/twpkevin06222/pathoinfer/releases/tag/v0.2.3
 [0.2.2]: https://github.com/twpkevin06222/pathoinfer/releases/tag/v0.2.2
