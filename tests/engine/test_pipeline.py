@@ -257,6 +257,33 @@ def test_an_error_mid_slide_stops_the_reader_processes(tmp_path: Path, slides: P
     assert not (tmp_path / "out" / "slide_name-01.done.json").exists()
 
 
+class Overflowing(Exploding):
+    """A runtime whose third batch has one NaN, as an FP16 model that overflows."""
+
+    def predict(self, batch: torch.Tensor) -> dict[str, torch.Tensor]:
+        self.calls += 1
+        out: dict[str, torch.Tensor] = self.inner.predict(batch)
+        if self.calls == 3:
+            out["logits"] = out["logits"].clone()
+            out["logits"][0, 0, 0, 0] = torch.nan
+        return out
+
+
+def test_nan_outputs_fail_the_slide(tmp_path: Path, slides: Path) -> None:
+    cfg = config(tmp_path, slides, "segmentation")
+    loaded = load(cfg)
+    broken = type(loaded)(
+        loaded.card,
+        loaded.model_dir,
+        Overflowing(loaded.runtime),
+        loaded.settings_hash,
+        loaded.precision,
+    )  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="NaN or infinite values in logits"):
+        run_slide(cfg, slides / "slide_name-01.tiff", broken)
+    assert not list((tmp_path / "out").glob("slide_name-01.*"))
+
+
 def test_turning_off_icc_warns_only_when_the_card_wants_it(
     tmp_path: Path, slides: Path, caplog: pytest.LogCaptureFixture
 ) -> None:

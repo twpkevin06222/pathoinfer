@@ -152,10 +152,66 @@ def test_fp16_refuses_other_weights_beyond_its_range(tmp_path: Path) -> None:
     model = onnx.load(folder / card.file)
     w2 = next(t for t in model.graph.initializer if t.name == "w2")
     w2.CopyFrom(onnx.numpy_helper.from_array(onnx.numpy_helper.to_array(w2) * 1e5, "w2"))
+    w1 = next(t for t in model.graph.initializer if t.name == "w1")  # so the logits still fit
+    w1.CopyFrom(onnx.numpy_helper.from_array(onnx.numpy_helper.to_array(w1) * 1e-2, "w1"))
     write_variant(card, tmp_path / "big", lambda p: onnx.save(model, p), version="1+big")
     with pytest.raises(ValueError, match=r"w2 \(Conv"):
         to_fp16(tmp_path / "big", tmp_path / "fp16")
     to_fp16(tmp_path / "big", tmp_path / "kept", keep_fp32_ops=["Conv"])
+
+
+def with_nodes(out: Path, nodes: list[Any], **weights: Any) -> Path:
+    """tiny_seg with ``nodes`` appended, turning its output ``raw`` into ``logits``."""
+    card, folder = load_model(str(TINY))
+    model = onnx.load(folder / card.file)
+    for node in model.graph.node:
+        node.output[:] = ["raw" if o == "logits" else o for o in node.output]
+    model.graph.node.extend(nodes)
+    model.graph.initializer.extend(
+        onnx.numpy_helper.from_array(np.array(v), n) for n, v in weights.items()
+    )
+    write_variant(card, out, lambda p: onnx.save(model, p), version="1+nodes")
+    return out
+
+
+def test_fp16_refuses_a_model_that_overflows_inside(tmp_path: Path) -> None:
+    node = onnx.helper.make_node
+    nodes = [node("Abs", ["raw"], ["a"]), node("Add", ["a", "one"], ["b"])]
+    nodes += [node("Mul", ["b", "big"], ["c"]), node("Mul", ["c", "big"], ["logits"])]
+    big = np.float32(6e4)  # fits FP16; its square does not
+    source = with_nodes(tmp_path / "deep", nodes, one=np.float32(1), big=big)
+    with pytest.raises(ValueError, match="NaN or infinite values in logits.*--keep-fp32"):
+        to_fp16(source, tmp_path / "fp16")
+    assert not (tmp_path / "fp16").exists()
+
+
+@pytest.mark.gpu
+def test_fp16_averages_large_feature_maps(tmp_path: Path) -> None:
+    """ONNX Runtime's CUDA ReduceMean sums in FP16: 65,536 values near 4 gave NaN."""
+    from pathoinfer.runtime.local.onnx import OnnxRuntime
+
+    node = onnx.helper.make_node
+    nodes = [node("Abs", ["raw"], ["a"]), node("Add", ["a", "four"], ["b"])]
+    nodes += [node("Resize", ["b", "", "", "sizes"], ["large"])]
+    nodes += [node("ReduceMean", ["large"], ["mean"], axes=[2, 3], keepdims=1)]
+    nodes += [node("Add", ["raw", "mean"], ["logits"])]
+    classes = load_model(str(TINY))[0].output.n_classes
+    source = with_nodes(
+        tmp_path / "se",
+        nodes,
+        four=np.float32(4),
+        sizes=np.array([1, classes, 256, 256]),
+    )
+    card = to_fp16(source, tmp_path / "fp16")
+    side = card.input.tile_size
+    tiles = torch.randint(0, 256, (1, side, side, 3), dtype=torch.uint8)
+    want, got = (
+        OnnxRuntime(c, folder / "model.onnx", device="cuda", batch_size=1, tensorrt=False)
+        .predict(tiles)["logits"]
+        .cpu()
+        for c, folder in ((load_model(str(source))[0], source), (card, tmp_path / "fp16"))
+    )
+    assert torch.allclose(got, want, atol=0.05)
 
 
 def test_fp16_io_changes_the_input_dtype(tmp_path: Path) -> None:

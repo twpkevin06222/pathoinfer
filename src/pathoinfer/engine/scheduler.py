@@ -19,7 +19,7 @@ from typing import Self
 import torch
 from torch.utils.data import DataLoader
 
-from pathoinfer.runtime.base import Runtime
+from pathoinfer.runtime.base import Runtime, check_finite
 from pathoinfer.stitch.base import StitchResult, StitchThread
 from pathoinfer.tiling.dataset import Item
 
@@ -132,7 +132,7 @@ def stream(
     on_progress: Progress | None = None,
 ) -> tuple[StitchResult, int]:
     """Run every batch of ``loader`` through ``runtime`` into ``thread``; returns the
-    stitched result and the number of tiles."""
+    stitched result and the number of tiles. Raises ValueError on NaN or infinite outputs."""
     with timings.stage("start"):  # starts the reader processes
         batches = iter(loader)
     total = len(loader.dataset.grid.tiles)  # type: ignore[attr-defined]  # TileDataset
@@ -146,6 +146,7 @@ def stream(
             images, specs = batch
             with timings.stage("infer"):
                 outputs = runtime.predict(images)
+                check_finite(outputs)
             with timings.stage("stitch_wait"):
                 thread.put(specs, outputs)
             tiles += len(specs)

@@ -17,6 +17,15 @@ finished slides are not run again.
   `convert parity` apply it. Older pathoinfer versions refuse cards that have it.
 - `tiling.stain_normalization: none` turns off what the card asks for. `null`, the default,
   now follows the card. A run that overrides the card's setting logs a warning.
+- `python -m pathoinfer.benchmark --keep-fp32 OP ...`, for the FP16 models it makes.
+
+### Fixed
+
+- `convert fp16` made models whose every output was NaN when they average large feature maps
+  (EfficientNet encoders): ONNX Runtime sums in FP16. ReduceMean now stays FP32, and a
+  converted model that returns NaN or infinity on a test tile is refused.
+- `run` wrote an empty result when the model returned NaN. The slide now fails, and the
+  batch goes on.
 
 ## [0.2.4] - 2027-01-01
 

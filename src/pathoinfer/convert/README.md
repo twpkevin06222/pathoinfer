@@ -55,7 +55,9 @@ TensorRT version and profile under `provenance.source_metadata.tensorrt`.
 `pathoinfer convert fp16 SOURCE OUT [--fp16-io] [--keep-fp32 OP ...]`
 
 ONNX Runtime's converter turns weights and activations into float16. Op types on its
-default block list, plus `--keep-fp32`, stay float32 with Casts around them. Graph
+default block list, plus ReduceMean and `--keep-fp32`, stay float32 with Casts around them
+(ONNX Runtime's FP16 ReduceMean overflows on large feature maps). The new model then runs one
+noise tile, and the conversion fails if an output is NaN or infinite. Graph
 inputs and outputs stay float32 unless you pass `--fp16-io`, in which case the card's
 `input.dtype` becomes `float16`. The source must be an FP32 ONNX model.
 

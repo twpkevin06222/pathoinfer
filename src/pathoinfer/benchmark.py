@@ -7,7 +7,7 @@
 looked up by their cards in ``--models`` (default: the folder ``MODEL_DIR`` is in), and the
 missing ones are converted into it first, kept for next time: ``<name>_fp16``, ``_trt``,
 ``_fp16_trt``, ``_fp8`` and ``_fp8_trt``. FP8 is calibrated on ``--calibration-slides``;
-without them a missing FP8 model is skipped. For other settings convert it yourself
+without them a missing FP8 model is skipped. ``--keep-fp32`` is ``convert fp16``'s. For other settings convert it yourself
 (``pathoinfer convert``): an existing variant is used as it is.
 
 This measures the model alone (preprocessing and the copy to the GPU included), on tissue
@@ -52,7 +52,7 @@ from pathoinfer.convert.common import CARD_FILE, calibration_tiles
 from pathoinfer.convert.parity import score, stitched, windows
 from pathoinfer.registry.loader import load_model
 from pathoinfer.registry.model_card import ModelCard, parse_card
-from pathoinfer.runtime.base import resolve_device
+from pathoinfer.runtime.base import check_finite, resolve_device
 from pathoinfer.runtime.factory import make_runtime
 
 Row = dict[str, Any]
@@ -161,6 +161,7 @@ def run_benchmark(
     models: Path | None = None,
     exclude: Collection[str] = (),
     calibration_slides: str | list[str] | None = None,
+    keep_fp32: Collection[str] = (),
     batch_size: int = 32,
     batches: int = 120,
     warmup: int = 20,
@@ -196,6 +197,7 @@ def run_benchmark(
             plan.folders[str(parent)],
             plan.folders[name],
             [str(p) for p in calibration],
+            list(keep_fp32),
             batch_size,
             device,
         ):
@@ -294,7 +296,13 @@ def _attempt[T](what: str, job: Callable[..., T], *args: Any) -> T | None:
 
 
 def _convert(
-    name: str, source: Path, out: Path, calibration: list[str], batch_size: int, device: str
+    name: str,
+    source: Path,
+    out: Path,
+    calibration: list[str],
+    keep_fp32: list[str],
+    batch_size: int,
+    device: str,
 ) -> bool:
     fmt = FORMATS[name]
     if fmt.framework == "tensorrt":
@@ -305,7 +313,7 @@ def _convert(
     elif fmt.precision == "fp16":
         from pathoinfer.convert.fp16 import to_fp16
 
-        to_fp16(source, out)
+        to_fp16(source, out, keep_fp32_ops=keep_fp32)
     else:
         from pathoinfer.convert.ptq import quantise
 
@@ -344,8 +352,7 @@ def _measure(
         outputs = runtime.predict(chunks[i % len(chunks)])
         sync()
         times.append((time.perf_counter() - start) * 1e3)
-    if not all(torch.isfinite(v.float()).all() for v in outputs.values()):
-        raise ValueError("the model returned NaN or infinite values")
+    check_finite(outputs)
     steady = np.array(times[warmup:])
     p50, p95, p99 = np.percentile(steady, [50, 95, 99])
     return {
@@ -497,6 +504,13 @@ def main(argv: list[str] | None = None) -> int:
         "--models", type=Path, help="folder holding the variants (default: MODEL_DIR's parent)"
     )
     parser.add_argument("--exclude", nargs="+", default=[], choices=list(FORMATS)[1:])
+    parser.add_argument(
+        "--keep-fp32",
+        nargs="+",
+        default=[],
+        metavar="OP",
+        help="op types to keep in FP32 when making a missing FP16 model",
+    )
     parser.add_argument("--batch-size", type=int, default=32)
     parser.add_argument("--batches", type=int, default=120, help="per run, warmup included")
     parser.add_argument("--warmup", type=int, default=20, help="batches left out of the speed")

@@ -66,6 +66,17 @@ def preprocess(batch: torch.Tensor, card: ModelCard, device: torch.device) -> to
     return x.to(DTYPES[spec.dtype]).contiguous()
 
 
+def check_finite(outputs: Outputs) -> None:
+    """Raise if a model output holds NaN or infinity: argmax and thresholds would turn it
+    into a plausible result, such as an empty slide."""
+    bad = [name for name, out in outputs.items() if not bool(torch.isfinite(out).all())]
+    if bad:
+        raise ValueError(
+            f"the model returned NaN or infinite values in {', '.join(bad)}; "
+            "a converted model may have overflowed its precision"
+        )
+
+
 def run_in_fixed_batches(
     batch: torch.Tensor, batch_size: int, run: Callable[[torch.Tensor], Outputs]
 ) -> Outputs:
